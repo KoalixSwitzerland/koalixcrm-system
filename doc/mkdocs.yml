@@ -61,6 +61,15 @@ nav:
       - "REQ-0025": 01_introduction_and_goals/requirements/REQ-0025.md
       - "REQ-0026": 01_introduction_and_goals/requirements/REQ-0026.md
       - "REQ-0027": 01_introduction_and_goals/requirements/REQ-0027.md
+      - "REQ-0038": 01_introduction_and_goals/requirements/REQ-0038.md
+      - "REQ-0039": 01_introduction_and_goals/requirements/REQ-0039.md
+      - "REQ-0040": 01_introduction_and_goals/requirements/REQ-0040.md
+      - "REQ-0041": 01_introduction_and_goals/requirements/REQ-0041.md
+      - "REQ-0042": 01_introduction_and_goals/requirements/REQ-0042.md
+      - "REQ-0043": 01_introduction_and_goals/requirements/REQ-0043.md
+      - "REQ-0044": 01_introduction_and_goals/requirements/REQ-0044.md
+      - "REQ-0045": 01_introduction_and_goals/requirements/REQ-0045.md
+      - "REQ-0046": 01_introduction_and_goals/requirements/REQ-0046.md
     - "Imported Source Documents":
       - "Project README": 01_introduction_and_goals/QQ_IMPORT_README.md
   - "2. Architecture Constraints":
@@ -143,6 +152,8 @@ nav:
       - "UC-0010": 06_runtime_view/use_case_0010.md
       - "UC-0011": 06_runtime_view/use_case_0011.md
       - "UC-0012": 06_runtime_view/use_case_0012.md
+      - "UC-0013": 06_runtime_view/use_case_0013.md
+      - "UC-0014": 06_runtime_view/use_case_0014.md
     - "Use Cases":
       - "Workspace and Authentication": 06_runtime_view/QQ_SD_Use_Case_WorkspaceAuth.md
       - "Contacts": 06_runtime_view/QQ_SD_Use_Case_Contacts.md
