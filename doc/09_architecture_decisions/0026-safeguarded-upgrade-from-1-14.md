@@ -286,7 +286,7 @@ wiederverwendbaren Workflow nach, den `test.yml` und das Release-Gate in `releas
     Die v2-Seite verwendet das eingebaute Produktions-Settings-Modul und wählt die Datenbank über `SQL_ENGINE`,
     `SQL_DATABASE`, `SQL_USER`, `SQL_PASSWORD`, `SQL_HOST` und `SQL_PORT`; die 1.14-Seite erhält dieselben Werte
     über ihr Settings-Modul. Beide Generationen teilen ausschließlich die Datenbank (SQLite-Datei in einem Temp-Verzeichnis oder
-    PostgreSQL-Service-Container). Sie importieren nichts voneinander; das Test-Modul ruft die 1.14-Seite als
+    PostgreSQL-Container des Workflows). Sie importieren nichts voneinander; das Test-Modul ruft die 1.14-Seite als
     Unterprozess mit dem Interpreter und dem Settings-Modul der 1.14-Seite auf. Das Settings-Modul der 1.14-Seite
     stammt vom Test-Code, erbt die Basis-Einstellungen des Tags und liest `DATABASES` aus denselben
     `SQL_*`-Variablen.
@@ -309,8 +309,10 @@ wiederverwendbaren Workflow nach, den `test.yml` und das Release-Gate in `releas
 
     Die Workflow-Datei enthält nur Umgebungsaufbau und einen pytest-Aufruf; der Nachweis läuft lokal mit denselben
     Umgebungsvariablen. Ohne diese Variablen überspringt sich das Modul.
-37. **Matrix und PostgreSQL.** Der Workflow läuft als Matrix mit den Werten `sqlite` und `postgresql`. Der
-    PostgreSQL-Service-Container trägt die Hauptversion 16, festgelegt in einer Variable `env` des Workflows an
+37. **Matrix und PostgreSQL.** Der Workflow läuft als Matrix mit den Werten `sqlite` und `postgresql`. Im Fall
+    `postgresql` startet ein Schritt des Workflows den PostgreSQL-Container mit `docker run` und wartet auf seinen
+    Healthcheck; ein Service-Container scheidet aus, weil GitHub Actions in `services.<id>.image` keine Variable
+    `env` auflöst. Der Container trägt die Hauptversion 16, festgelegt in einer Variable `env` des Workflows an
     genau einer Stelle. Der Datenbankbenutzer
     ist kein Superuser und besitzt die Datenbank; damit belegt der Lauf, dass die Rechte aus Punkt 19 genügen.
 38. **Entrypoint-Prüfung.** Die Verweigerungsprüfung für den Container baut das Image aus
@@ -381,7 +383,7 @@ wiederverwendbaren Workflow nach, den `test.yml` und das Release-Gate in `releas
 - Ein Test prüft, dass Schritt 5 und 6 bei `postgresql` nicht laufen.
 - Ein Test prüft, dass das Paket keine Datei von `koalixcrm` außer sich selbst importiert.
 - Ein Test prüft Erkennung, Anlegen, Überschreibschutz und Löschen je Datenbanksystem; der PostgreSQL-Fall läuft
-  in der CI gegen einen Service-Container.
+  in der CI gegen den PostgreSQL-Container des Workflows (§37).
 - Ein Test prüft, dass `migrate` allein weder Zuordnung, Gate noch Snapshot auslöst.
 - Der CI-Nachweis aus §31 bis §38 läuft bei jedem Pull Request und blockiert das Release.
 - Ein Review prüft, dass `docs/migration-v1.14.0-to-v2.0.0.md` die drei Verfahren aus §39 enthält und
