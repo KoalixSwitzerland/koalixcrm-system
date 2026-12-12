@@ -1,29 +1,30 @@
 # UC-0013: Bestehende 1.14.x-Installation auf v2.0.0 aktualisieren
 
 **ID:** UC-0013  
-**Bezug:** [REQ-0038](../01_introduction_and_goals/requirements/REQ-0038.md), [REQ-0039](../01_introduction_and_goals/requirements/REQ-0039.md), [REQ-0040](../01_introduction_and_goals/requirements/REQ-0040.md), [REQ-0041](../01_introduction_and_goals/requirements/REQ-0041.md), [REQ-0042](../01_introduction_and_goals/requirements/REQ-0042.md), [REQ-0043](../01_introduction_and_goals/requirements/REQ-0043.md), [REQ-0044](../01_introduction_and_goals/requirements/REQ-0044.md), [REQ-0045](../01_introduction_and_goals/requirements/REQ-0045.md), [REQ-0046](../01_introduction_and_goals/requirements/REQ-0046.md)  
+**Bezug:** [REQ-0038](../01_introduction_and_goals/requirements/REQ-0038.md), [REQ-0039](../01_introduction_and_goals/requirements/REQ-0039.md), [REQ-0040](../01_introduction_and_goals/requirements/REQ-0040.md), [REQ-0041](../01_introduction_and_goals/requirements/REQ-0041.md), [REQ-0042](../01_introduction_and_goals/requirements/REQ-0042.md), [REQ-0043](../01_introduction_and_goals/requirements/REQ-0043.md), [REQ-0044](../01_introduction_and_goals/requirements/REQ-0044.md), [REQ-0045](../01_introduction_and_goals/requirements/REQ-0045.md), [REQ-0046](../01_introduction_and_goals/requirements/REQ-0046.md), [REQ-0047](../01_introduction_and_goals/requirements/REQ-0047.md)  
 **Lizenzseite:** Open-Source-Backend (Management-Kommandos, Entrypoints, Dokumentation); kein Anteil des Closed-Source-Frontends
 
 ---
 
 ## Akteure
-- **Primär:** Betreiber (betreibt eine 1.14.x-Installation als Docker-Image oder als PyPI-Paket `koalix-crm`)
-- **System:** KoalixCRM-Backend (`sync_split_migrations`, `migrate`, Container-Entrypoint), Datenbank (SQLite oder PostgreSQL)
+- **Primär:** Betreiber einer 1.14.x-Installation; typisch ist der Betreiber des Images aus `koalixcrm-prod-container` (PostgreSQL), daneben Betreiber mit PyPI-Paket `koalix-crm` oder SQLite
+- **System:** KoalixCRM-Backend (v2-Django-Image mit eingebautem Produktions-Settings-Modul, `sync_split_migrations`, `migrate`, Container-Entrypoint), Datenbank (SQLite oder PostgreSQL)
 
 ## Vorbedingungen
 - Die Installation läuft auf Version 1.14.x; das Migrationsprotokoll der Datenbank enthält `crm` / `0059_auto_20240329_2207` und keine v2-Migration.
 - Der Betreiber hat die Release Notes von v2.0.0 und `docs/migration-v1.14.0-to-v2.0.0.md` gelesen.
-- Die neue Infrastruktur von v2.0.0 (Celery, Message-Queue, PDF-Dienst, OIDC) steht bereit.
+- Die neue Infrastruktur von v2.0.0 (Celery-Worker-Image, SQS oder ElasticMQ, S3-kompatibler Speicher, PDF-Dienst, OIDC-Anbieter) steht bereit; der Betreiber orchestriert sie selbst.
+- Der Betreiber hat die Umgebungsvariablen seiner 1.14-Installation (`SQL_*`, `SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DEBUG`) zur Hand.
 
 ## Auslöser
-Der Betreiber stellt die Installation auf v2.0.0 um: Er startet den neuen Container gegen das bestehende Datenbankvolume oder ruft in der aktualisierten pip-Installation `python manage.py migrate` auf.
+Der Betreiber stellt die Installation auf v2.0.0 um: Er ersetzt das 1.14-Image durch das v2-Django-Image und startet es gegen die bestehende Datenbank oder ruft in der aktualisierten pip-Installation `python manage.py migrate` auf.
 
 ## Hauptablauf (Container-Variante)
 
 ```mermaid
 flowchart TD
-    A["Betreiber sichert die Datenbank<br/>(Dateikopie oder pg_dump)"] --> B["Betreiber setzt<br/>KOALIXCRM_V1_BACKUP_CONFIRMED"]
-    B --> C["Betreiber startet den v2-Container"]
+    A["Betreiber sichert die Datenbank<br/>(Dateikopie oder pg_dump)"] --> B["Betreiber übernimmt seine 1.14-Variablen<br/>und setzt KOALIXCRM_V1_BACKUP_CONFIRMED"]
+    B --> C["Betreiber startet das v2-Django-Image<br/>(eingebaute Produktions-Settings)"]
     C --> D{"System: Zustand<br/>der Datenbank"}
     D -- "1.14 und Bestätigung gültig" --> E["System legt Snapshot an"]
     E --> F["System führt<br/>sync_split_migrations und migrate aus"]
@@ -38,7 +39,7 @@ sequenceDiagram
     participant SYNC as "sync_split_migrations"
     participant DB as "Datenbank"
 
-    OP->>EP: Container starten<br/>(KOALIXCRM_V1_BACKUP_CONFIRMED gesetzt)
+    OP->>EP: v2-Django-Image starten<br/>(SQL_*, SECRET_KEY, KOALIXCRM_V1_BACKUP_CONFIRMED gesetzt)
     EP->>SYNC: aufrufen
     SYNC->>DB: Migrationsprotokoll lesen
     DB-->>SYNC: crm.0059 vorhanden, keine v2-Migration
@@ -53,6 +54,7 @@ sequenceDiagram
 ```
 
 ## Alternativablauf A: pip-Installation
+
 - Der Betreiber aktualisiert das Paket `koalix-crm` auf v2.0.0 und passt `INSTALLED_APPS` und die Einstellungen nach den Release Notes an.
 - Der Betreiber sichert die Datenbank und setzt `KOALIXCRM_V1_BACKUP_CONFIRMED`.
 - Der Betreiber ruft nach dem dokumentierten Pfad `python manage.py sync_split_migrations` und danach `python manage.py migrate --noinput` auf.
@@ -66,6 +68,9 @@ sequenceDiagram
 ## Alternativablauf C: Datenbank bereits auf v2 oder leer
 - Das System erkennt den Zustand v2 oder Leer und führt `sync_split_migrations` und `migrate` ohne Gate und ohne Snapshot aus.
 - Ein zweiter Lauf auf einer bereits aktualisierten Datenbank ändert nichts.
+
+## Ausnahmeablauf I: Pflichtvariable `SECRET_KEY` fehlt
+- Das Produktions-Settings-Modul beendet den Start mit einer Fehlermeldung, die `SECRET_KEY` nennt; der Container beendet sich mit Exit-Code ungleich 0, bevor `sync_split_migrations` Daten verändert.
 
 ## Ausnahmeablauf D: Bestätigung fehlt oder ist ungültig
 - Das System verweigert den Schema-Eingriff, schreibt die Verweigerungsmeldung auf stderr und beendet den Aufruf mit Exit-Code ungleich 0.
@@ -98,6 +103,7 @@ sequenceDiagram
 
 ### BAC-1: Verweigerung
 - [ ] Die Verweigerungsmeldung ist ohne Kenntnis der Dokumentation vollständig lesbar und nennt Backup-Kommandos, Variablenname, Wert und Dokumentverweis.
+- [ ] Der Betreiber startet das v2-Image mit seinen bisherigen Variablen `SQL_*`, `SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` und `DEBUG` ohne Umbenennung.
 - [ ] Nach einer Verweigerung zeigt `docker compose ps` den Container als beendet und nicht als laufend.
 
 ### BAC-2: Erfolgreicher Upgrade
@@ -107,6 +113,7 @@ sequenceDiagram
 - [ ] Das Log jedes Container-Starts erinnert an den Snapshot, solange er besteht.
 
 ### BAC-3: Migrationsdokumentation
+- [ ] Der Betreiber des Images aus `koalixcrm-prod-container` findet in `docs/migration-v1.14.0-to-v2.0.0.md` einen eigenen Abschnitt mit Variablen-Zuordnung und zusätzlichen Diensten.
 - [ ] Der Betreiber findet im Dokument `docs/migration-v1.14.0-to-v2.0.0.md` genau einen Upgrade-Ablauf mit Backup, Variable, Snapshot und Wiederherstellung.
 - [ ] Der Betreiber findet im selben Dokument den Abschnitt zur Migration eigener XSL-Vorlagen.
 
@@ -117,5 +124,6 @@ sequenceDiagram
 - [REQ-0039](../01_introduction_and_goals/requirements/REQ-0039.md) — Gate
 - [REQ-0040](../01_introduction_and_goals/requirements/REQ-0040.md) — Snapshot
 - [REQ-0042](../01_introduction_and_goals/requirements/REQ-0042.md) — Entrypoints
+- [REQ-0047](../01_introduction_and_goals/requirements/REQ-0047.md) — Produktions-Settings-Modul
 - [UC-0014](use_case_0014.md) — Snapshot nach dem Upgrade entfernen
 - [Glossar](../12_glossary/glossar.md) — `1.14-Datenbank`, `Upgrade-Gate`, `V1-Snapshot`

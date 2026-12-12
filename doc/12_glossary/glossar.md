@@ -141,3 +141,7 @@ Zeile im Migrationsprotokoll (`django_migrations`) einer der Apps `core`, `conta
 Automatische Datenkopie der 1.14-Datenbank unmittelbar vor dem ersten Schema-Eingriff des Upgrades:
 bei SQLite eine Kopie der Datenbankdatei (`<db>.v1.14-backup-<timestamp>.sqlite3`), bei PostgreSQL das
 Schema `koalixcrm_v1_snapshot` mit den Daten aller Tabellen. Geregelt durch REQ-0040 und REQ-0041.
+
+**Produktions-Settings-Modul**  
+Das Modul `projectsettings.settings.production_docker_postgres_settings` im Repository; Standard-Settings-Modul
+der Produktions-Images, ausschließlich über Umgebungsvariablen konfiguriert. Geregelt durch REQ-0047.
