@@ -481,7 +481,7 @@ Nachtrag 2026-07-04, sowie ADR-0021 §Ripple-Liste Wareneingang und Identifier-R
   1.14.2 auf `main`) gilt dauerhaft?
 - **Blocks:** REQ-0043 AC-1
 
-**Status:** Geschlossen (2026-12-12) — Der CI-Test baut die 1.14-Datenbank aus dem annotierten Git-Tag `1.14.2` (Commit 028b5c45 auf `origin/main`). Siehe REQ-0043.
+**Status:** Geschlossen (2026-12-12) — Der CI-Test baut die 1.14-Datenbank aus dem Git-Tag `v1.14.2` (Commit 028b5c45 auf `origin/main`). Siehe REQ-0043.
 
 ## OQ-0029 — Ablageort der Release Notes von v2.0.0
 
