@@ -119,3 +119,29 @@ Geregelt durch ADR-0005.
 Django-Basisklasse aus ADR-0001, die sicherstellt, dass tenant-eigene Daten automatisch nach
 `request.active_workspace` gefiltert werden. Alle produktdomänen-internen Entitäten erben diesen
 Mechanismus.
+
+---
+
+## Betrieb und Upgrade
+
+**1.14-Datenbank**  
+Datenbank, deren Migrationsprotokoll `crm` / `0059_auto_20240329_2207` und keine v2-Migration enthält.
+Einzige unterstützte Upgrade-Quelle für v2.0.0. Geregelt durch REQ-0038.
+
+**Upgrade-Gate**  
+Prüfung, die jeden Schema-Eingriff an einer 1.14-Datenbank verweigert, solange die Umgebungsvariable
+`KOALIXCRM_V1_BACKUP_CONFIRMED` nicht exakt den Wert `i-made-a-backup-before-upgrade-and-stored-it-safely`
+trägt. Geregelt durch REQ-0039.
+
+**v2-Migration**  
+Zeile im Migrationsprotokoll (`django_migrations`) einer der Apps `core`, `contacts`,
+`contract_object_management`, `products`, `reporting` oder `stock`. Geregelt durch REQ-0038.
+
+**V1-Snapshot**  
+Automatische Datenkopie der 1.14-Datenbank unmittelbar vor dem ersten Schema-Eingriff des Upgrades:
+bei SQLite eine Kopie der Datenbankdatei (`<db>.v1.14-backup-<timestamp>.sqlite3`), bei PostgreSQL das
+Schema `koalixcrm_v1_snapshot` mit den Daten aller Tabellen. Geregelt durch REQ-0040 und REQ-0041.
+
+**Produktions-Settings-Modul**  
+Das Modul `projectsettings.settings.production_docker_postgres_settings` im Repository; Standard-Settings-Modul
+der Produktions-Images, ausschließlich über Umgebungsvariablen konfiguriert. Geregelt durch REQ-0047.

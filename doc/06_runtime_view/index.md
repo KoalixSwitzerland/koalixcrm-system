@@ -252,6 +252,8 @@ Die folgenden Use Cases beschreiben die Geschäftsprozesse der System-Design-Pha
 - [UC-0010: Wareneingang mit Lieferschein und Lagerplatzvorschlag](use_case_0010.md)
 - [UC-0011: Produktfamilie mit Varianten anlegen und Attribute kaskadieren](use_case_0011.md)
 - [UC-0012: Kit kommissionieren und Fertigprodukt montieren](use_case_0012.md)
+- [UC-0013: Bestehende 1.14.x-Installation auf v2.0.0 aktualisieren](use_case_0013.md)
+- [UC-0014: Snapshot der 1.14-Daten prüfen und gezielt entfernen](use_case_0014.md)
 
 ---
 

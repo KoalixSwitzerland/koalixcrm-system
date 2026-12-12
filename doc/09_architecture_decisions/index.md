@@ -79,6 +79,7 @@ phase of KoalixCRM (planning, product catalog, stock management, and related bus
 - [ADR-0023: Paginierung erfordert eine totale Ordnung](0023-pagination-ordering-totality.md)
 - [ADR-0024: Stammdaten-Governance — kanonischer Kern, mandantenspezifische Peripherie](0024-master-data-governance-canonical-core-tenant-periphery.md)
 - [ADR-0025: Autoritätssignale bei föderierter Identität — Namensraum per Konstruktion, Grant statt Gruppenname](0025-federated-identity-authority-signals.md)
+- [ADR-0026: Gesichertes Upgrade von 1.14.x — Schutzschicht in `sync_split_migrations`, Snapshot je Datenbanksystem, CI mit zwei Code-Generationen](0026-safeguarded-upgrade-from-1-14.md)
 - [Architektur-Übersicht KoalixCRM](architecture_overview.md)
 
 ## Further decisions
