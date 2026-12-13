@@ -412,7 +412,112 @@ Nachtrag 2026-07-04, sowie ADR-0021 §Ripple-Liste Wareneingang und Identifier-R
 
 ---
 
-## OQ-0023 — Schwachstellen-Gate: Gelten die Schweregrad-Regeln für Test-/QA-Abhängigkeiten (`docker/requirements/test.txt`)?
+## OQ-0023 — Durchsetzungsmechanismus des Upgrade-Gates für ein direktes `migrate`
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0039 (Upgrade-Gate), REQ-0040 (Snapshot), UC-0013 Alternativablauf A
+- **Frage:** Das Gate und der Snapshot müssen vor dem ersten Schema-Eingriff eines direkten
+  `python manage.py migrate` (pip-Installation) greifen. Es existiert kein ADR, der festlegt, an welcher Stelle
+  das geschieht (Überschreiben des `migrate`-Kommandos, Signal vor `migrate`, Prüfung in einem System-Check). Welche
+  Variante gilt, und wo liegt die gemeinsame Implementierung von Zustandszuordnung, Gate und Snapshot?
+- **Blocks:** REQ-0039 AC-4, AC-6, AC-7; REQ-0038 AC-5; REQ-0040 AC-3
+- **Zuständig:** `dev-kxcrm-architect` (ADR); Anforderungen bleiben unabhängig von der gewählten Variante gültig.
+
+**Status:** Geschlossen (2026-12-12) — Gegenstandslos: Gate und Snapshot greifen ausschließlich in `sync_split_migrations`; ein direktes `migrate` wird nicht abgefangen. Es entfällt jeder Hook in `migrate` und damit die ADR-Lücke. Siehe REQ-0038, REQ-0039.
+
+## OQ-0024 — Verhalten nach teilweise ausgeführtem oder wiederholtem Upgrade
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0038 (Zustandszuordnung), REQ-0040 (Snapshot)
+- **Frage:** (a) `sync_split_migrations` trägt v2-Migrationen in das Migrationsprotokoll ein; bricht ein Lauf danach
+  ab, ordnet das System die Datenbank dem Zustand v2 zu und das Gate greift nicht mehr. Ist dieses Verhalten
+  gewollt? (b) Bricht der Lauf vor dem Eintrag ab, besteht bereits ein Snapshot, und der Wiederholungslauf trifft den
+  Zustand 1.14 erneut. Legt das System dann einen zweiten Snapshot an (SQLite: zweite Datei, PostgreSQL: das Schema
+  `koalixcrm_v1_snapshot` existiert bereits), behält es den ersten, oder bricht es ab? (c) Gilt dasselbe, wenn
+  der Betreiber eine Datenbank aus dem Snapshot wiederherstellt und das Upgrade erneut startet?
+- **Blocks:** REQ-0040 AC-3 (Anzahl der Snapshots), REQ-0038 (Tabelle der Zustände)
+
+**Status:** Geschlossen (2026-12-12) — (a) Ein Abbruch nach dem Eintragen der v2-Migrationen führt zum Zustand v2; akzeptiert, da Bestätigung und Snapshot zu diesem Zeitpunkt bestehen. (b) Ein bestehendes PostgreSQL-Schema `koalixcrm_v1_snapshot` wird nie überschrieben: `sync_split_migrations` bricht mit Exit-Code ungleich 0 ab und nennt `v1_snapshot_delete --confirm-delete` und `KOALIXCRM_V1_SNAPSHOT=skip`. (c) SQLite schreibt stets eine neue Datei mit Zeitstempel; eine bestehende Datei gleichen Namens wird nie überschrieben. Siehe REQ-0038 AC-4, REQ-0040 AC-4a.
+
+## OQ-0025 — Namen und Formate der Snapshot-Schnittstelle
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0040, REQ-0041, REQ-0044
+- **Frage:** Die Vorgaben legen den SQLite-Dateinamen mit `<timestamp>` und das PostgreSQL-Schema fest, nicht aber das
+  Zeitstempelformat, die Namen der Management-Kommandos und das Bestätigungsflag. Die Anforderungen setzen:
+  Zeitstempel UTC `YYYYMMDDTHHMMSSZ`, Kommandos `v1_snapshot_status` und `v1_snapshot_delete`, Flag
+  `--confirm-delete`. Sind diese Namen freigegeben?
+- **Blocks:** REQ-0040 AC-1, REQ-0041 AC-1 bis AC-3, REQ-0044 AC-2
+
+**Status:** Geschlossen (2026-12-12) — Freigegeben wie vorgeschlagen: `v1_snapshot_status`, `v1_snapshot_delete --confirm-delete`, UTC-Zeitstempel `YYYYMMDDTHHMMSSZ`.
+
+## OQ-0026 — Gate bei `migrate`-Aufrufen ohne Schema-Eingriff
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0039
+- **Frage:** Gilt das Gate auch für `migrate --plan`, `migrate --check`, `migrate <app> <name> --fake` und
+  `sqlmigrate`? Die Anforderungen verlangen die Verweigerung jedes Schema-Eingriffs; ob rein lesende Aufrufe den
+  Zustand 1.14 ohne Bestätigung ausgeben dürfen, ist nicht entschieden.
+- **Blocks:** REQ-0039 AC-1
+
+**Status:** Geschlossen (2026-12-12) — Gegenstandslos: `migrate` wird nicht abgefangen (siehe OQ-0023).
+
+## OQ-0027 — Umfang des Begriffs "jeder Start" für die Snapshot-Erinnerung
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0041 AC-1
+- **Frage:** Die Anforderung setzt "Start" als Laden der WSGI-Anwendung und Lauf eines Container-Entrypoints. Sollen
+  auch Celery-Worker, Celery Beat und beliebige `manage.py`-Kommandos die Erinnerung schreiben?
+- **Blocks:** REQ-0041 AC-1
+
+**Status:** Geschlossen (2026-12-12) — Die Erinnerung schreibt `sync_split_migrations` bei jedem Lauf, das heißt bei jedem Container-Start; nicht beim Laden der WSGI-Anwendung, nicht Celery, nicht andere Management-Kommandos. Siehe REQ-0041.
+
+## OQ-0028 — Git-Ref des 1.14.x-Codes für die CI-Prüfung nach dem Release von v2.0.0
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0043 AC-1
+- **Frage:** Die Vorgabe nennt den Branch `main` als Quelle des 1.14.x-Codes. Nach dem Release von v2.0.0 enthält
+  `main` den v2-Code. Welcher unveränderliche Ref (Tag oder Commit des letzten 1.14.x-Stands, `KOALIXCRM_VERSION`
+  1.14.2 auf `main`) gilt dauerhaft?
+- **Blocks:** REQ-0043 AC-1
+
+**Status:** Geschlossen (2026-12-12) — Der CI-Test baut die 1.14-Datenbank aus dem Git-Tag `v1.14.2` (Commit 028b5c45 auf `origin/main`). Siehe REQ-0043.
+
+## OQ-0029 — Ablageort der Release Notes von v2.0.0
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0045
+- **Frage:** Das Repository führt weder ein Changelog noch Release Notes. Die Anforderung setzt
+  `docs/release-notes-v2.0.0.md` mit Verweis im GitHub-Release. Ist dieser Ort freigegeben?
+- **Blocks:** REQ-0045 (Beschreibung, Affected Components)
+
+**Status:** Geschlossen (2026-12-12) — `docs/release-notes-v2.0.0.md` im Code-Repository mit Link im GitHub-Release. Siehe REQ-0045.
+
+## OQ-0030 — Verbleib der Hilfsprogramme `pg2sqlite.py` und `pre_migrate_cleanup.py`
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0044 AC-1
+- **Frage:** Die Dokumentation beschreibt den Dump-Reimport nicht mehr. Bleiben `koalixcrm_utils/pg2sqlite.py`
+  und `koalixcrm_utils/pre_migrate_cleanup.py` im Repository (undokumentiert), oder entfallen sie?
+- **Blocks:** keine Anforderung; Umfang der Aufräumarbeit in Phase 2
+
+**Status:** Geschlossen (2026-12-12) — `koalixcrm_utils/pg2sqlite.py` und `koalixcrm_utils/pre_migrate_cleanup.py` werden aus dem Code-Repository entfernt, ebenso die Dokumentation von `KOALIXCRM_LEGACY_DUMP`. Siehe REQ-0044 AC-1a.
+
+## OQ-0031 — Umfang des PostgreSQL-Snapshots und der Verifikation
+
+- **Raised:** 2026-12-12
+- **Context:** REQ-0040 AC-2, AC-4
+- **Frage:** "Alle Tabellen" setzt das Django-Schema (erstes Schema des `search_path`) einschließlich
+  `django_migrations` fest; Tabellen anderer Schemata bleiben außerhalb. Ist das gewollt? Die Verifikation (Zeilenzahlen
+  je Tabelle, `PRAGMA integrity_check` bei SQLite) ist aus "Snapshot nicht erstellbar" abgeleitet und nicht ausdrücklich
+  beschlossen.
+- **Blocks:** REQ-0040 AC-1, AC-2, AC-4
+
+**Status:** Geschlossen (2026-12-12) — Freigegeben wie vorgeschlagen: Django-Schema einschließlich `django_migrations`; Verifikation über Zeilenzahlen je Tabelle, bei SQLite zusätzlich `PRAGMA integrity_check`. Siehe REQ-0040.
+
+---
+
+## OQ-0032 — Schwachstellen-Gate: Gelten die Schweregrad-Regeln für Test-/QA-Abhängigkeiten (`docker/requirements/test.txt`)?
 
 - **Raised:** 2026-10-25
 - **Context:** REQ-0029 AC-1, REQ-0030
@@ -425,7 +530,7 @@ Nachtrag 2026-07-04, sowie ADR-0021 §Ripple-Liste Wareneingang und Identifier-R
 
 ---
 
-## OQ-0024 — Schwachstellen-Gate: Verhalten bei CRITICAL/HIGH ohne behobene Version
+## OQ-0033 — Schwachstellen-Gate: Verhalten bei CRITICAL/HIGH ohne behobene Version
 
 - **Raised:** 2026-10-25
 - **Context:** REQ-0030 AC-1, REQ-0034
@@ -438,7 +543,7 @@ Nachtrag 2026-07-04, sowie ADR-0021 §Ripple-Liste Wareneingang und Identifier-R
 
 ---
 
-## OQ-0025 — Schwachstellen-Gate: Lock-Dateien für ungepinnte Einträge (`>=`)
+## OQ-0034 — Schwachstellen-Gate: Lock-Dateien für ungepinnte Einträge (`>=`)
 
 - **Raised:** 2026-10-25
 - **Context:** REQ-0029 AC-1; `setup.py` enthält Einträge wie `PyJWT[crypto]>=2.8.0`, `docker/requirements/test.txt` enthält ausschließlich `>=`-Angaben
@@ -451,7 +556,7 @@ Nachtrag 2026-07-04, sowie ADR-0021 §Ripple-Liste Wareneingang und Identifier-R
 
 ---
 
-## OQ-0026 — Expositionsbewertung: Feld für das Bewertungsdatum fehlt
+## OQ-0035 — Expositionsbewertung: Feld für das Bewertungsdatum fehlt
 
 - **Raised:** 2026-10-25
 - **Context:** REQ-0031 AC-2
