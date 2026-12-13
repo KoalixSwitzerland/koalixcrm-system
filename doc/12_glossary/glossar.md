@@ -136,7 +136,7 @@ nicht leere `statement` und ein Ablaufdatum `expired_at`. Geregelt durch REQ-003
 
 **Gemeinsamer Scan (Shared Scan)**  
 Die Aktion, der wiederverwendbare Workflow, die `trivy.yaml`, das Skript für den lokalen Lauf und die
-Prüfung der Ausnahmeeinträge im öffentlichen Repository `QuantalQ/quaq-vulnerability-scan`, per
+Prüfung der Ausnahmeeinträge im öffentlichen Repository `QuantalQ/quaq-tool-001-02-ci-workflows`, per
 vollständigem Commit-SHA fixiert. Geregelt durch REQ-0032.
 
 ---

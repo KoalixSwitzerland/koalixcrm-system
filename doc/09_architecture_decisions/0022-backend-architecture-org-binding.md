@@ -41,7 +41,7 @@ bind to the following KoalixCRM concretes:
 | the shipped image(s) (ORG-BE-ADR-0015 §2, §7) | `ghcr.io/<owner>/koalixcrm_django` (`docker/prod/Dockerfile.django`) and `ghcr.io/<owner>/koalixcrm_celery` (`docker/prod/Dockerfile.celery`), both in the `koalixcrm` repository, both on `python:3.13` |
 | the test image(s) (§2) | the two images CI builds from the development Dockerfiles through the system compose: the Django test image (`docker/dev/Dockerfile.django`; services `unit-django-runner` and `integration-runner`, also `backend` and `backend-integration`) and the Celery test image (`docker/dev/Dockerfile.celery`; services `unit-celery-runner`, also `celery`). The `pdf-service` image belongs to the `koalixcrm-fop-service` repository and is not a backend image. |
 | the exception file (§4) | `.trivyignore.yaml` at the root of the `koalixcrm` repository |
-| the central actions repo pin (§5) | `QuantalQ/quaq-vulnerability-scan @ <commit SHA>` — not released yet, SHA pending; the pin sits in the `uses:` lines of the `koalixcrm` workflow files |
+| the central actions repo pin (§5) | `QuantalQ/quaq-tool-001-02-ci-workflows @ <commit SHA>`; the pin sits in the `uses:` lines of the `koalixcrm` workflow files |
 | the local scan command (§6) | `make vuln-scan` at the root of the `koalixcrm` repository, no arguments; scans the locally built shipped and test images. The QA role runs it through the `docker-klx` sidecar. |
 | the gate status-check name (§7) | `Dependency Vulnerability Gate` (the merge-gate job name in `koalixcrm/.github/workflows/`) |
 | the integration branch (§7, §8) | `develop` (bound as the default branch; the repository setting is tracked in the §8 status row) |
@@ -74,7 +74,7 @@ references until implementation issues exist.
 | Layer | Status | Concrete / tracking |
 |-------|--------|---------------------|
 | §2–§4, §7 — merge gate on shipped and test images | planned | job `Dependency Vulnerability Gate` required on `develop`; REQ-0029 (blocking class), REQ-0030 (base-image findings reported), REQ-0031 (`.trivyignore.yaml`) |
-| §5 — shared scan from the central repository | planned | pin by full commit SHA, kept current by Dependabot `github-actions`; not released yet; REQ-0032 |
+| §5 — shared scan from the central repository | planned | pin by full commit SHA, kept current by Dependabot `github-actions`; REQ-0032 |
 | §6 — local scan command | planned | `make vuln-scan`; REQ-0033 |
 | §7 — weekly release-image scan | planned | workflow on `develop`, images `koalixcrm_django` and `koalixcrm_celery` at the latest release; REQ-0034 |
 | §7 — no further gate at release, rebuild, snapshot or deploy | planned | `release.yml`, `docker-django.yml`, `docker-celery.yml` contain no scan step; REQ-0035 |
