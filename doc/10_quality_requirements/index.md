@@ -29,7 +29,7 @@ Die folgenden Requirements beschreiben das Schwachstellen-Gate für Abhängigkei
 - [REQ-0029: Das System blockiert den Merge nach `develop` bei HIGH/CRITICAL in Anwendungsbibliotheken der gebauten Images](../01_introduction_and_goals/requirements/REQ-0029.md)
 - [REQ-0030: Das System berichtet Schwachstellen in Betriebssystempaketen der Basis-Images bei jedem Lauf und blockiert nie](../01_introduction_and_goals/requirements/REQ-0030.md)
 - [REQ-0031: Das System führt Ausnahmen in genau einer Datei `.trivyignore.yaml`, jeder Eintrag mit Begründung und Ablaufdatum](../01_introduction_and_goals/requirements/REQ-0031.md)
-- [REQ-0032: Das System bezieht den Scan aus dem öffentlichen zentralen Repository `QuantalQ/quaq-vulnerability-scan`, fixiert per Commit-SHA](../01_introduction_and_goals/requirements/REQ-0032.md)
+- [REQ-0032: Das System bezieht den Scan aus dem öffentlichen zentralen Repository `QuantalQ/quaq-tool-001-02-ci-workflows`, fixiert per Commit-SHA](../01_introduction_and_goals/requirements/REQ-0032.md)
 - [REQ-0033: Das System liefert lokal mit einem einzigen Befehl auf einem lokal gebauten Image dasselbe Urteil wie CI](../01_introduction_and_goals/requirements/REQ-0033.md)
 - [REQ-0034: Das System scannt wöchentlich das aktuelle Release-Image, berichtet und blockiert nie](../01_introduction_and_goals/requirements/REQ-0034.md)
 - [REQ-0035: Das System führt bei Release, Rebuild, Snapshot und Deployment kein eigenes Schwachstellen-Gate aus](../01_introduction_and_goals/requirements/REQ-0035.md)
