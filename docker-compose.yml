@@ -344,9 +344,11 @@ services:
   # KOALIXCRM_FOP_DIR) so the running worker always matches the checked-out
   # sources. Rebuild explicitly after changing Java sources:
   #   docker compose --env-file .env.<name> build pdf-service
+  # The build context is read by the compose client, not the daemon, so it
+  # takes the parse-time path like the backend, never a *_HOST_DIR.
   pdf-service:
     build:
-      context: ${KOALIXCRM_FOP_HOST_DIR:-${KOALIXCRM_FOP_DIR:-./../koalixcrm-fop-service}}
+      context: ${KOALIXCRM_FOP_DIR:-./../koalixcrm-fop-service}
       dockerfile: Dockerfile
     image: koalixcrm_pdf_service:local
     env_file:
