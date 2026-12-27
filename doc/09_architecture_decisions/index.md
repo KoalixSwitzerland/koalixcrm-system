@@ -80,6 +80,7 @@ phase of KoalixCRM (planning, product catalog, stock management, and related bus
 - [ADR-0024: Stammdaten-Governance — kanonischer Kern, mandantenspezifische Peripherie](0024-master-data-governance-canonical-core-tenant-periphery.md)
 - [ADR-0025: Autoritätssignale bei föderierter Identität — Namensraum per Konstruktion, Grant statt Gruppenname](0025-federated-identity-authority-signals.md)
 - [ADR-0026: Gesichertes Upgrade von 1.14.x — Schutzschicht in `sync_split_migrations`, Snapshot je Datenbanksystem, CI mit zwei Code-Generationen](0026-safeguarded-upgrade-from-1-14.md)
+- [ADR-0027: Preisberechnung beim Schreiben — ein expliziter Berechnungsschritt für REST-API und Django-Admin](0027-price-calculation-on-write.md)
 - [Architektur-Übersicht KoalixCRM](architecture_overview.md)
 
 ## Further decisions

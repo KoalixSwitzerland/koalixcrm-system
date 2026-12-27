@@ -221,6 +221,7 @@ nav:
       - "ADR-0022": 09_architecture_decisions/0022-backend-architecture-org-binding.md
       - "ADR-0023": 09_architecture_decisions/0023-pagination-ordering-totality.md
       - "ADR-0026": 09_architecture_decisions/0026-safeguarded-upgrade-from-1-14.md
+      - "ADR-0027": 09_architecture_decisions/0027-price-calculation-on-write.md
       - "Architecture Overview": 09_architecture_decisions/architecture_overview.md
     - "Imported Source Documents":
       - "Migration v1.14.0 to v2.0.0": 09_architecture_decisions/QQ_IMPORT_docs-migration-v1-14-0-to-v2-0-0.md
