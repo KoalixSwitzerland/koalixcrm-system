@@ -330,6 +330,16 @@ sequenceDiagram
   current set of positions.
 - All inlines (positions, paragraphs, addresses, media) are persisted.
 
+### UC-CS-03 Behavioral Acceptance Criteria
+
+- [ ] After saving a commercial document in the Django Admin, the Admin shows a
+  success message for the price calculation.
+- [ ] If a position has no applicable price, the Admin shows an error message
+  that states the price update failed.
+
+The system guarantees behind these criteria are specified in
+[REQ-0049](../01_introduction_and_goals/requirements/REQ-0049.md).
+
 ### UC-CS-03 Configuration and Parameterization
 
 | Type | Name | Effect on Use Case |
