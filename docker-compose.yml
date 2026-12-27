@@ -233,7 +233,10 @@ services:
       - POLL_SLEEP_SECONDS=2
       - ENABLE_SQS_POLLER=true
       # --- Auth (cloud Keycloak for admin login, secrets from secrets.env) ---
-      - SITE_URL=http://localhost:${DJANGO_PORT:-8000}
+      # SITE_URL builds the OIDC redirect URIs. A Keycloak realm that enforces
+      # secure redirect URIs accepts only the loopback IP, not the name
+      # localhost: set DJANGO_SITE_HOST=127.0.0.1 and open the app there.
+      - SITE_URL=http://${DJANGO_SITE_HOST:-localhost}:${DJANGO_PORT:-8000}
       # --- E2E test-only routes ---
       - E2E_TESTING=true
       - E2E_SECRET=local-e2e-secret
@@ -307,8 +310,8 @@ services:
       - CELERY_BROKER_URL=sqs://dummy:dummy@elasticmq:9324
       - POLL_SLEEP_SECONDS=2
       - ENABLE_SQS_POLLER=true
-      # --- Auth ---
-      - SITE_URL=http://localhost:${DJANGO_PORT:-8000}
+      # --- Auth (see DJANGO_SITE_HOST at the backend service) ---
+      - SITE_URL=http://${DJANGO_SITE_HOST:-localhost}:${DJANGO_PORT:-8000}
       # --- E2E test-only routes (also enabled here for integration test reuse) ---
       - E2E_TESTING=true
       - E2E_SECRET=local-e2e-secret
