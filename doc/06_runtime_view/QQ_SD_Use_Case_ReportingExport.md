@@ -883,7 +883,7 @@ sequenceDiagram
     DjangoApp->>SQS: send PDFExportCommand JSON
     DjangoApp-->>Admin: redirect (action complete)
     PDFService->>SQS: poll + receive PDFExportCommand
-    PDFService->>DjangoApp: GET REST endpoint for document data
+    PDFService->>DjangoApp: GET /koalixcrm_contracts/api/v1/{ws}/{resource}/{id}/nested/
     DjangoApp-->>PDFService: document JSON
     PDFService->>S3: GET XSL-FO template for document type
     S3-->>PDFService: template
@@ -933,6 +933,9 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 ### UC-REP-08 Notes and References
 
+- The JSON and XML data contract between the backend, the PDF Export Service and
+  the XSL-FO templates is specified in
+  [REQ-0048](../01_introduction_and_goals/requirements/REQ-0048.md).
 - The `create_pdf_async` action and the `PDFExportProcess` model are defined in
   `koalixcrm/core/`; they are shared infrastructure used by commercial, reporting,
   and accounting domains.

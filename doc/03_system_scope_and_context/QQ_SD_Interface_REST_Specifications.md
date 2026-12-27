@@ -141,14 +141,11 @@ Rules:
 
 | Resource segment | ViewSet | Standard operations |
 |---|---|---|
-| `products/` | `ProductTypeViewSet` | list, retrieve, create, update, partial_update, destroy |
-| `product-items/` | `ProductViewSet` | list, retrieve, create, update, partial_update, destroy |
+| `products/` | `ProductViewSet` | list, retrieve, create, update, partial_update, destroy |
 | `product-prices/` | `ProductPriceViewSet` | list, retrieve, create, update, partial_update, destroy |
 | `customer-group-transforms/` | `CustomerGroupTransformViewSet` | list, retrieve, create, update, partial_update, destroy |
 
-Note: The `products/` segment maps to `ProductTypeViewSet` (product type catalogue), preserving
-backwards compatibility from the flat-router era. `product-items/` maps to the concrete `Product`
-model (individual product instances).
+Note: The `products/` segment maps to `ProductViewSet`, which serves the `Product` catalog model.
 
 ### Core API
 
@@ -189,6 +186,31 @@ lifecycle state for polling by the PDF export service and front-end clients.
 | `commercial-document-positions/` | `CommercialDocumentPositionViewSet` | list, retrieve, create, update, partial_update, destroy |
 | `commercial-document-media/` | `CommercialDocumentMediaViewSet` | list, retrieve, create, update, partial_update, destroy |
 | `credit-notes/` | `CreditNoteViewSet` | list, retrieve, create, update, partial_update, destroy |
+
+#### Nested document representation
+
+`GET <resource>/<pk>/nested/` returns one commercial document with its party, currency, positions,
+tax summary and text paragraphs in a single response. The PDF export service consumes it. It is
+available for `quotations/`, `invoices/`, `purchase-orders/`, `despatch-advices/`,
+`payment-reminders/` and `credit-notes/`.
+
+Each element of `items` carries its product under the key `product_type` (`null` for a position
+without a product):
+
+```json
+"product_type": {
+  "id": 301,
+  "product_type_identifier": "CONS-H",
+  "title": "Consulting hour",
+  "description": "Consulting, billed per hour",
+  "base_uom": {"id": 1, "description": "Hour", "short_name": "h"},
+  "tax_class": {"id": 2, "name": "Standard rate"},
+  "tax_rate": "8.1"
+}
+```
+
+The guarantees of this contract are specified in
+[REQ-0048](../01_introduction_and_goals/requirements/REQ-0048.md).
 
 ### Reporting API
 
