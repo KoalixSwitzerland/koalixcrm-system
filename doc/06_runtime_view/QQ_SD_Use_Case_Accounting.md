@@ -115,9 +115,9 @@ sequenceDiagram
   The `account_number` field may be changed as long as no existing booking references
   make the renaming confusing — the system does not block this.
 - **Delete:** `DELETE /accounts/{id}/` or Admin delete action.
-  Django will refuse deletion if any `Booking` row still references the account
-  through `from_account` or `to_account` (protected FK or cascade, depending on
-  the model definition — verify before bulk-deleting).
+  The system refuses the deletion while a `Booking` refers to the account through
+  `from_account` or `to_account`
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Special-purpose flags:** Only one account should carry each of the four flags
   (`is_open_reliabilities_account`, `is_open_interest_account`,
   `is_product_inventory_activa`, `is_a_customer_payment_account`). The system does
@@ -235,9 +235,9 @@ sequenceDiagram
 - **Update:** Change begin/end dates or reassign template sets via the change form
   or `PATCH /accounting-periods/{id}/`. Changing the template set references affects
   which PDF layout is used for subsequent PDF-generation actions on this period.
-- **Delete:** Deleting an `AccountingPeriod` will cascade to all `Booking` rows
-  scoped to it. This is a destructive operation; the admin should archive rather
-  than delete closed periods.
+- **Delete:** The system refuses the deletion of an `AccountingPeriod` while `Booking`
+  rows belong to it
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Overlapping periods:** The data model does not enforce non-overlapping date
   ranges; the administrator must ensure periods do not overlap if downstream reports
   assume period exclusivity.

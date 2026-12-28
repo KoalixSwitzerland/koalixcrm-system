@@ -150,9 +150,10 @@ Applikationsebene; `UPDATE`- und `DELETE`-Rechte werden dem Applikationsbenutzer
 
 **`MovementReasonCode`** (global) — Lookup-Tabelle für Buchungsgründe.
 Felder: `code` (plattformweiter eindeutiger String), `label_de`, `label_en`,
-`applies_to_business_steps` (Array von `business_step`-Werten). Wird als Fixture ausgeliefert;
-Mandanten können per Admin eigene Codes hinzufügen (workspace-scoped Erweiterung via
-`MovementReasonCodeExtension`).
+`applies_to_business_steps` (Array von `business_step`-Werten). Wird als Fixture ausgeliefert.
+Buchungsgrundcodes sind gemeinsame Stammdaten ohne workspace-eigene Zeilen: Anlegen, Ändern und
+Löschen ist Superusern vorbehalten, über REST und im Django-Admin. `StockMovement.reason_code`
+referenziert ausschließlich diesen globalen Satz.
 
 ---
 
@@ -161,8 +162,7 @@ Mandanten können per Admin eigene Codes hinzufügen (workspace-scoped Erweiteru
 | Entität                        | Scoping   | Begründung                                                           |
 |--------------------------------|-----------|----------------------------------------------------------------------|
 | `StockMovement`                | workspace | Bewegungen sind Mandantendaten; Audit-Trail ist mandantenspezifisch  |
-| `MovementReasonCode` (Basis)   | global    | Standardcodes sind plattformweit stabil; als Fixture auslieferbar    |
-| `MovementReasonCode` (Erweiterung) | workspace | Mandantenspezifische Codes ergänzen den globalen Satz            |
+| `MovementReasonCode`           | global    | Standardcodes sind plattformweit stabil; als Fixture auslieferbar    |
 
 Workspace-scoped Entitäten erben den `WorkspaceScopedModel`+`WorkspaceScopedViewSetMixin`-Mechanismus
 aus ADR-0001.
@@ -384,6 +384,7 @@ Teilabschlüsse desselben `ProductionOrder`, die migrationsseitig nicht untersch
 erhalten denselben `aggregation_group`-Wert (dokumentierte Migrationsungenauigkeit).
 
 ## Changelog
+- 2026-12-28: `MovementReasonCode` ist ausschließlich global; Schreibzugriff haben nur Superuser.
 - 2026-07-04: OQ-0019 geschlossen (gemeinsam mit ADR-0006 und ADR-0014): `variant` wird
   obligatorisch, schliesst die ADR-0021-Ripple-Liste ab; Komponenten-Variantenauflösung bei
   Buchung dreistufig festgelegt. OQ-0020 geschlossen (gemeinsam mit ADR-0014):

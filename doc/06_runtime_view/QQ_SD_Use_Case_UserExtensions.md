@@ -115,9 +115,9 @@ sequenceDiagram
   stored file path when a new file is selected in the filebrowser widget.
 - **Delete:** Use the Admin delete action or the delete button on the change form.
   Deleting a `DocumentTemplate` cascades to its `InlineTextParagraph` rows and
-  removes the MTI child row. Any `TemplateSet` that references this template will
-  have its FK nulled (or raise an integrity error if the FK is non-nullable — verify
-  schema before bulk deleting).
+  removes the MTI child row. The system refuses the deletion while a `TemplateSet` or an
+  accounting period refers to the template
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **No text paragraphs:** All `InlineTextParagraph` inlines are optional. A template
   with only `xsl_file` set is valid and sufficient for PDF rendering.
 - **Missing fop_config_file or logo:** These are optional fields. The PDF Export
@@ -234,10 +234,9 @@ sequenceDiagram
 - **Update:** Open the change form, modify the `title` or reassign any FK slot, and
   save. Changes take effect immediately for all `Contract`, `Project`, and
   `UserExtension` records that reference this `TemplateSet`.
-- **Delete:** Deleting a `TemplateSet` will leave a dangling FK in any
-  `Contract`, `Project`, or `UserExtension` that referenced it. Verify referencing
-  records before deleting. Django does not automatically null these FKs unless the
-  schema is declared with `on_delete=SET_NULL`.
+- **Delete:** The system refuses the deletion of a `TemplateSet` while a commercial
+  document, `Contract`, `Project` or `UserExtension` refers to it
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Partial set:** Not all 10 template slots must be filled. Rendering a document
   type whose template slot is null will fail at PDF generation time; the system
   should surface an error at that point rather than at `TemplateSet` save time.
