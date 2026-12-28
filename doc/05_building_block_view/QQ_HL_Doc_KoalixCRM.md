@@ -596,7 +596,7 @@ The table below summarises the key findings.
 
 | Module | Unit Testing | Coverage |
 |---|---|---|
-| `koalixcrm.core` | Yes — `tests/core_api_py/` (84 test functions) | Workspace model, RBAC helpers (`effective_roles`, `user_workspaces`, `permissions_for_role`), `WorkspaceAwareManager`, `WorkspaceContextMiddleware`, `WorkspaceScopedModelAdmin`, `PDFExportProcess` workspace scoping, PDF-service endpoints |
+| `koalixcrm.core` | Yes — `tests/core_api_py/` (84 test functions) | Workspace model, RBAC helpers (`effective_roles`, `user_workspaces`), `WorkspaceAwareManager`, `WorkspaceContextMiddleware`, `WorkspaceScopedModelAdmin`, `PDFExportProcess` workspace scoping, PDF-service endpoints |
 | `koalixcrm.contacts` | Yes — `tests/contacts/` (20 test functions) | `convert_organizations_to_contacts` and `convert_contacts_to_organizations` admin actions; party model fields |
 | `koalixcrm.contracts` | Partial — `tests/legacy_crm/` and `tests/contracts_api_py/` (23 test functions) | `Calculations.calculate_document_price` under 10 price-resolution scenarios; REST API CRUD for Contract, Invoice, Quotation |
 | `koalixcrm.products` | Partial — `tests/products_api_py/` (4 test functions) | REST API CRUD for `ProductType` only |
@@ -642,10 +642,10 @@ Authentication is handled by the `koalixcrm/auth/` package. Three authentication
 | REST API (M2M) | Bearer JWT via Client Credentials Grant (`CeleryWorkerM2MAuthentication`) | Celery worker, Java PDF service |
 
 Authorization uses workspace-level RBAC. The `RoleInWorkspace` join table binds a Django auth
-`Group` to a `Workspace` at one of seven `Role` values (ADMIN, EDITOR, VIEWER, COMMENTER,
-EMPLOYEE, LINE_MANAGER, PROJECT_MANAGER). The `access.permissions_for_role()` function maps
-role codes to Django per-model CRUD permission codes. Superusers bypass all workspace-level
-checks.
+`Group` to a `Workspace` at one of nine `Role` values (`admin`, `sales`, `purchasing`, `warehouse`, `accounting`, `product_data`, `project_manager`, `employee`, `viewer`). Each app declares the permissions of
+its models per role (`permissions_for_role()` in `permission_policy.py`); the declaration is projected
+onto the group permissions, and an authentication backend denies, per request, what the roles in the
+active workspace do not cover ([ADR-0028](../09_architecture_decisions/0028-role-permissions-per-workspace.md)). Superusers are not checked.
 
 A consolidated security analysis — covering all authentication paths, the RBAC model, PII
 exposure, transport security, secret management, and a prioritised findings catalogue — is

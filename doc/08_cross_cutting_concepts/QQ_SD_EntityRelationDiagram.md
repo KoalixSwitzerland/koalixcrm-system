@@ -31,7 +31,7 @@ inheritance produces no parent table, unlike MTI.
 | Entity | Module | Table | Key Attributes | Relationships |
 |--------|--------|-------|----------------|---------------|
 | Workspace | core | `crm_workspace` | id PK, name, is_active, external_workspace_reference | FK to Organization; root of all workspace-scoped records |
-| RoleInWorkspace | core | `crm_roleinworkspace` | id PK, role | FK to auth.Group (its name must fit the workspace), FK to Workspace |
+| RoleInWorkspace | core | `crm_roleinworkspace` | id PK, role (`admin`, `sales`, `purchasing`, `warehouse`, `accounting`, `product_data`, `project_manager`, `employee`, `viewer`) | FK to auth.Group (its name must fit the workspace), FK to Workspace |
 | WorkspaceSwitchEvent | core | `crm_workspaceswitchevent` | id PK, timestamp | FK to auth.User, FK to Workspace (from/to) |
 | Currency | core | `crm_currency` | id PK, short_name, rounding | Referenced by CommercialDocument, Price, CurrencyTransform |
 | CurrencyTransform | core | `crm_currencytransform` | id PK, factor | FK to Currency (from/to), FK to Product |
@@ -107,7 +107,6 @@ inheritance produces no parent table, unlike MTI.
 | OnHandRecord | stock | `stock_onhandrecord` | id PK, owner_type, qty_on_hand; UNIQUE(workspace, variant, location, batch, serial_unit, owner_type, owner_party) | FK to Workspace, FK to ProductVariant, FK to Location, FK to Batch, FK to SerialUnit, FK to HandlingUnit, FK to Party (owner), FK to Unit |
 | RetentionPolicy | stock | `stock_retentionpolicy` | id PK, retention floor days; UNIQUE(workspace) | FK to Workspace (one policy per workspace) |
 | MovementReasonCode | stock | `stock_movementreasoncode` | id PK, code UNIQUE, label_de, label_en, applies_to_business_steps | Global seed table (no workspace FK); referenced by StockMovement |
-| MovementReasonCodeExtension | stock | `stock_movementreasoncodeextension` | id PK, code, label_de, label_en; UNIQUE(workspace, code) | FK to Workspace |
 | StockMovement | stock | `stock_stockmovement` | id PK, event_type, business_step, occurred_at, qty, disposition, idempotency_key; UNIQUE(workspace, idempotency_key) | FK to Workspace, FK to Product, FK to ProductVariant, FK to Location (source/destination), FK to Batch, FK to SerialUnit, FK to HandlingUnit, FK to MovementReasonCode, FK to Party (owner), FK to ContentType (document), self-FK compensates, FK to auth.User |
 | StockBalance | stock | `stock_stockbalance` | id PK, qty_on_hand/booked/reserved_for_document/ordered/in_transit/quarantine; UNIQUE(workspace, variant, location) | FK to Workspace, FK to ProductVariant, FK to Location, FK to Unit |
 | StockReservation | stock | `stock_stockreservation` | id PK, kind, reservation_type, reservation_status, qty_reserved, rental_start/end, expires_at | FK to Workspace, FK to ProductVariant, FK to Location, FK to Batch, FK to SerialUnit, FK to ContentType (document), FK to Unit |
@@ -579,8 +578,7 @@ structure, inventory tracking, and the movement ledger. `Location` (hierarchical
 `HandlingUnit` (SSCC-labelled, nestable) form the physical backbone; `Batch` and `SerialUnit`
 implement the variant `tracking_mode` granularities; `OnHandRecord` is the fine-grained on-hand
 projection and `StockBalance` the per-variant/location quantity summary. All stock entities are
-workspace-scoped except the global `MovementReasonCode` seed table (workspace-specific codes go
-into `MovementReasonCodeExtension`).
+workspace-scoped except the global `MovementReasonCode` seed table.
 
 ```mermaid
 erDiagram
@@ -636,12 +634,6 @@ erDiagram
         varchar label_de
         varchar label_en
     }
-    MOVEMENTREASONCODEEXTENSION {
-        bigint id PK
-        varchar code
-        varchar label_de
-        varchar label_en
-    }
 
     LOCATION }o--o| LOCATION : "parent"
     HANDLINGUNIT }o--o| HANDLINGUNIT : "packed in"
@@ -662,8 +654,7 @@ erDiagram
 
 *Figure 6: Stock module, part 1 — location/handling-unit backbone, batch and serial tracking,
 and the on-hand projections. `PRODUCTVARIANT` is owned by the products module; `PARTY` by the
-contacts module. `MovementReasonCode` is a global seed table; `MovementReasonCodeExtension`
-holds workspace-specific additions.*
+contacts module. `MovementReasonCode` is a global seed table.*
 
 The second half of the stock module is the event ledger and the process aggregates built on it:
 `StockMovement` is the append-only, idempotent movement ledger (EPCIS-style event_type /

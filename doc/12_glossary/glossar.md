@@ -164,3 +164,15 @@ Schema `koalixcrm_v1_snapshot` mit den Daten aller Tabellen. Geregelt durch REQ-
 **Produktions-Settings-Modul**  
 Das Modul `projectsettings.settings.production_docker_postgres_settings` im Repository; Standard-Settings-Modul
 der Produktions-Images, ausschließlich über Umgebungsvariablen konfiguriert. Geregelt durch REQ-0047.
+
+---
+
+## Zugriffsdomäne
+
+**Rolle**  
+Aufgabenbezogener Rechtesatz, den eine Auth-Gruppe in genau einem Workspace hält. Die Rechte je Rolle und
+Entität regelt REQ-0053.
+
+**Dienstkonto**  
+Nicht interaktives Konto der eigenen Dienste (`ServiceAccountGrant`). Es ist keine wählbare Rolle; seine
+Rechte regelt REQ-0054.

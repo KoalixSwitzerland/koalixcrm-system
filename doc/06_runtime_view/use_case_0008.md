@@ -11,6 +11,7 @@
 ## Akteure
 
 - **Primär:** Lagermitarbeiter (eingeloggter Benutzer mit Leserecht auf Lagerbestand im aktiven Workspace)
+- **Rollen** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin, Verkauf, Einkauf, Lager, Buchhaltung, Viewer
 - **System:** KoalixCRM-Backend (DRF), KoalixCRM-Frontend (Next.js/Refine)
 
 ## Vorbedingungen

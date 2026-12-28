@@ -201,7 +201,7 @@ of retaining Basic authentication in `base_settings.py`).
 |---|---|
 | Multi-Table Inheritance (MTI) | `Party` → `Organization` / `PartyContact`; `CommercialDocument` → seven document subtypes; `DocumentTemplate` → ten template subtypes |
 | ContextVar-Based Tenant Isolation | `WorkspaceAwareManager` reads a thread-/task-scoped `ContextVar` set by `WorkspaceContextMiddleware` |
-| Workspace-Scoped RBAC | `RoleInWorkspace` join table binds a Django `Group` to a `Workspace` at one of seven `Role` values; `permissions_for_role()` maps roles to Django CRUD permission codes |
+| Workspace-Scoped RBAC | `RoleInWorkspace` join table binds a Django `Group` to a `Workspace` with a `Role`; per-app permission policies map each role to rights per entity, checked within the active workspace |
 | Idempotent Migration Operations | `CreateModelIfNotExists` / `AddFieldIfNotExists` in `koalixcrm/migration_utils.py` allow the same migrations to run safely on both fresh installs and legacy databases |
 
 ---

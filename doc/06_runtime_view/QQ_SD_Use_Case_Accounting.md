@@ -33,6 +33,8 @@ in the URL for routing consistency but does not filter the returned data.
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
+
 **Interfaces:** Django Admin (`/admin/accounting/account/`), REST API (`accounts/`)
 
 ### UC-ACC-01 Purpose
@@ -148,8 +150,7 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 - Django Admin: staff users (`is_staff=True`) only. `AccountAdmin` does **not**
   use `WorkspaceScopedModelAdmin`; all accounts are visible to all staff users
   regardless of workspace.
-- REST API: authenticated users may read accounts. Write operations may be restricted
-  to administrator-level roles in the REST permission classes.
+- REST API: the roles of the caller in the active workspace decide ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)).
 - The four special-purpose flag fields have no additional permission guard beyond
   Django Admin staff access; misuse of these flags directly affects invoice-booking
   correctness and should be treated as a privileged operation.
@@ -171,6 +172,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-ACC-02: Manage Accounting Periods
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
 
 **Interfaces:** Django Admin (`/admin/accounting/accountingperiod/`),
 REST API (`accounting-periods/`)
@@ -265,8 +268,7 @@ sequenceDiagram
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
 
 - Django Admin: staff users only. Not workspace-scoped.
-- REST API: read access for authenticated users; write access subject to REST
-  permission classes.
+- REST API: the roles of the caller in the active workspace decide ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)).
 - The PDF generation actions (see UC-ACC-06, UC-ACC-07) are restricted to staff
   users through Django Admin; they are not exposed via REST.
 
@@ -287,6 +289,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-ACC-03: Manage Double-Entry Bookings
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
 
 **Interfaces:** Django Admin (`/admin/accounting/booking/`), REST API (`bookings/`)
 
@@ -387,8 +391,7 @@ sequenceDiagram
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
 
 - Django Admin: staff users only. Not workspace-scoped.
-- REST API: authenticated users; write access may require an elevated role in the
-  REST permission configuration.
+- REST API: the roles of the caller in the active workspace decide ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)).
 - Automated bookings created via invoice integration (UC-ACC-07, UC-ACC-08) bypass
   the Admin and are written directly by the model method; they carry the requesting
   user as `staff`.
@@ -410,6 +413,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-ACC-04: Manage Product Categories
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
 
 **Interfaces:** Django Admin (`/admin/accounting/productcategory/`),
 REST API (`product-categories/`); additionally via the monkey-patched
@@ -510,7 +515,7 @@ sequenceDiagram
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
 
 - Django Admin: staff users only. Not workspace-scoped.
-- REST API: authenticated users; write access requires appropriate role.
+- REST API: the roles of the caller in the active workspace decide ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)).
 - Modifying `profit_account` or `loss_account` on a category has downstream financial
   impact; this should be treated as a privileged configuration change.
 
@@ -531,6 +536,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-ACC-05: Assign Tax Accounts
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
 
 **Interface:** Django Admin Tax Change-Form (`/admin/core/tax/` or
 `/admin/products/tax/`), with the `TaxAccountAssignmentInline` monkey-patched in
@@ -637,6 +644,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-ACC-06: Generate Balance Sheet PDF
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
 
 **Interface:** Django Admin AccountingPeriod change-list action
 `create_balance_sheet_pdf` (`/admin/accounting/accountingperiod/`)
@@ -761,6 +770,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
+
 **Interface:** Django Admin AccountingPeriod change-list action
 `create_profit_loss_statement_pdf` (`/admin/accounting/accountingperiod/`)
 
@@ -874,6 +885,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-ACC-08: Register Invoice in Accounting
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
 
 **Interface:** Django Admin Invoice change-list action `register_invoice_in_accounting`
 (in `koalixcrm/accounting/invoice_admin.py`, registered on the Invoice Admin)
@@ -991,6 +1004,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-ACC-09: Register Payment in Accounting
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
 
 **Interface:** Django Admin Invoice change-list action `register_payment_in_accounting`
 (in `koalixcrm/accounting/invoice_admin.py`), two-step wizard

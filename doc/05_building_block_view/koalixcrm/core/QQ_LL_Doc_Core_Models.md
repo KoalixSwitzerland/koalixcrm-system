@@ -240,18 +240,23 @@ workspace, and timestamp. Trivial string formatting — no flow diagram required
 
 #### Description
 
-`Role` is a `django.db.models.TextChoices` enumeration. It defines the seven
-named permission levels that the access-control system recognises:
+`Role` is a `django.db.models.TextChoices` enumeration. It defines the nine
+roles a group holds in a workspace:
 
-| Value | Display Label | Intended Semantics |
+| Value | Display Label | Task |
 |---|---|---|
-| `admin` | Admin (full control) | Full administrative rights within a workspace |
-| `editor` | Editor (edit + read) | Can create and modify records |
-| `viewer` | Viewer (read only) | Read-only access |
-| `commenter` | Commenter (read + comment) | Read access plus comment rights |
-| `employee` | Employee (WFS: workflow participant) | WFS workflow participation |
-| `line_manager` | Line Manager (WFS: people management) | WFS team-lead role |
-| `project_manager` | Project Manager (WFS: project lead) | WFS project-lead role |
+| `admin` | Admin | Everything in the workspace |
+| `sales` | Sales | Contacts, contracts, offers, orders, invoices, subscriptions |
+| `purchasing` | Purchasing | Contacts, contracts, purchase orders |
+| `warehouse` | Warehouse | Delivery notes, stock and stock movements |
+| `accounting` | Accounting | Invoices, credit notes, reminders, payment terms |
+| `product_data` | Product Data | Products, attributes, sales prices |
+| `project_manager` | Project Management | Projects, tasks, work, estimations |
+| `employee` | Employee | Own work entries, read access to projects |
+| `viewer` | Viewer | Read access |
+
+The permissions per role and entity are listed in
+[REQ-0053](../../../01_introduction_and_goals/requirements/REQ-0053.md).
 
 `Role` is not a database model. It is used as the `choices` source for the
 `role` `CharField` on `RoleInWorkspace`, and is available for import wherever

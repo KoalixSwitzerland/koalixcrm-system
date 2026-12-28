@@ -8,6 +8,7 @@
 
 ## Akteure
 - **Primär:** Produktmanager oder Pricing-Verantwortlicher (eingeloggter Benutzer mit Schreibrecht auf den aktiven Workspace)
+- **Rollen** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin, Produktdaten
 - **System:** KoalixCRM-Backend (DRF), KoalixCRM-Frontend (Next.js/Refine)
 
 ## Vorbedingungen
