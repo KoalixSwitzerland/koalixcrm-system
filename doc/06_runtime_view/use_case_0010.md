@@ -10,7 +10,8 @@
 
 ## Akteure
 
-- **Primär:** Projektleiter oder Wareneingangs-Verantwortlicher (eingeloggter Benutzer mit Schreibrecht auf Wareneingang und Lagerbewegungen im aktiven Workspace)
+- **Primär:** Wareneingangs-Verantwortlicher (eingeloggter Benutzer mit Schreibrecht auf Wareneingang und Lagerbewegungen im aktiven Workspace)
+- **Rollen** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin, Lager
 - **System:** KoalixCRM-Backend (DRF), KoalixCRM-Frontend (Next.js/Refine)
 
 ## Vorbedingungen

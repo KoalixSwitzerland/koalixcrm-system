@@ -32,6 +32,8 @@ retrieves the `work_report_template` from the user's `default_template_set`.
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin; read: also Sales, Purchasing, Warehouse, Accounting, Project Management, Viewer.
+
 **Interface:** Django Admin — one dedicated change-list and change-form per template subtype,
 at `/admin/djangouserextension/<templatetype>/`
 
@@ -172,6 +174,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin; read: also Sales, Purchasing, Warehouse, Accounting, Project Management, Viewer.
+
 **Interface:** Django Admin — `/admin/djangouserextension/templateset/`
 
 ### UC-UEX-02 Purpose
@@ -286,6 +290,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-UEX-03: Manage User Extensions
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin.
 
 **Interface:** Django Admin — `/admin/djangouserextension/userextension/`
 
@@ -410,6 +416,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-UEX-04: Manage User Contact Information
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin.
 
 **Interface:** Django Admin — `/admin/djangouserextension/useraddressassignment/`,
 `/admin/djangouserextension/userphoneassignment/`,
@@ -543,6 +551,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-UEX-05: Read Document Template via REST API
 
 **Actor:** CRM User, PDF Export Service
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin, Sales, Purchasing, Warehouse, Accounting, Project Management, Viewer; service account.
 
 **Interface:** REST API — `/koalixcrm_core/api/v1/<workspace_id>/document-templates/`
 

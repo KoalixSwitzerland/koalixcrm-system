@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-22
-- **Updated:** 2026-12-28 (Gruppennamen binden Rollen an den Workspace)
+- **Updated:** 2026-12-28 (Gruppennamen binden Rollen an den Workspace; Gruppenrechte folgen aus den Rollen)
 
 ## Context
 
@@ -76,8 +76,9 @@ Eigenschaft bestehen, dass das Signal für die weitreichendste Autorität des Sy
 *Stringvergleich gegen einen Gruppennamen* ist — in einem System, dessen Gruppennamen teilweise
 extern gespeist werden. Das bleibt ein Refactoring davon entfernt, wieder falsch zu sein.
 
-`M2M_MICROSERVICE_GROUP_NAME` darf weiterhin Django-Modellrechte tragen; die Frage "ist das das
-Dienstkonto" beantwortet die Gruppe nicht mehr.
+Keine Gruppe beantwortet die Frage "ist das das Dienstkonto", und keine trägt seine Rechte: Sie
+stehen unter `SYSTEM` in den Rechtebeschreibungen der Apps
+([ADR-0028](0028-role-permissions-per-workspace.md)).
 
 Grant-Zeilen werden **ausschliesslich administrativ** geschrieben: über das nur für Superuser
 sichtbare Admin oder das Kommando `grant_service_account`. Kein Authentifizierungs- oder
@@ -117,27 +118,26 @@ darin, eine Übergangsform hätte also keinen Bestand zu schützen. Nicht abgede
 
 - Bestehende, aus Claims entstandene Gruppen behalten ihre alten unnamensräumigen Namen. Sie
   werden von der Synchronisation nicht mehr getroffen (sie entsteht künftig unter `oidc:`) und
-  sind manuell zu prüfen — insbesondere ist `auth_group` auf eine Zeile zu prüfen, die
-  `M2M_MICROSERVICE_GROUP_NAME` entspricht.
+  sind manuell zu prüfen.
 - Rollenbindungen an claim-abgeleitete Gruppen (`RoleInWorkspace`) müssen auf die neuen Namen
   gesetzt werden.
 - Wer Gruppen eines Identity Providers nutzt, trägt am Workspace den OIDC-Tenant ein.
 - Eine Gruppe gilt für einen Workspace. Wer in zwei Workspaces arbeitet, ist Mitglied je einer
   Gruppe pro Workspace.
-- Modellrechte einer `oidc:`-Gruppe werden von Hand vergeben. Sie der Rollen-Projektion
-  vorzubehalten, setzt diese Projektion voraus (koalixcrm#429).
+- Die Modellrechte einer `oidc:`- oder `koalixcrm:`-Gruppe folgen ausschliesslich aus ihren Rollen
+  (ADR-0028). Ein Recht an einer solchen Gruppe lässt sich nicht von Hand vergeben; eine Gruppe ohne
+  Rolle trägt keines.
 - Jede Umgebung braucht einmalig eine `OidcTenant`-Zeile pro Issuer und einen
   `ServiceAccountGrant` für den M2M-Benutzer, sonst verliert das Dienstkonto seine
   workspace-übergreifende Reichweite. Das ist beabsichtigt (fail closed), aber ein
   Betriebsschritt, der in der Inbetriebnahme stehen muss.
 - Der Identitätsschlüssel bleibt die E-Mail-Adresse; das ist koalixcrm#431 und hier nicht
   entschieden.
-- Die Rollenpolitik-Projektion aus Org-ADR-0013 (`Group.permissions` als Ausgabe statt Eingabe)
-  ist weiterhin nicht adoptiert; das ist koalixcrm#433.
 
 ## Related
 
-- koalixcrm#430, koalixcrm#432 (umgesetzt), koalixcrm#431, koalixcrm#433 (offen)
+- koalixcrm#430, koalixcrm#432 (umgesetzt), koalixcrm#431 (offen)
 - [ADR-0022: Backend Architecture — Org-Wide ADR Binding](0022-backend-architecture-org-binding.md)
+- [ADR-0028: Rechte pro Rolle](0028-role-permissions-per-workspace.md)
 - WFS ADR-43 "Externe IdP-Gruppenprovisionierung", WFS ADR-44 "Gruppennamensraum-Schema &
   Mandanten-Containment"

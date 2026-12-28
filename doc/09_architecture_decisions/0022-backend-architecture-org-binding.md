@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-05
-- **Updated:** 2026-12-28 (isolation and authorization layer status, group namespace)
+- **Updated:** 2026-12-28 (ORG-BE-ADR-0013 and ORG-BE-ADR-0014 §8–§10 adopted, role vocabulary)
 
 ## Context
 
@@ -17,7 +17,7 @@ internal ADRs.
 
 ## Decision
 
-KoalixCRM follows the org backend ADRs (0001–0013) as-written, and binds sections 8 and 9 of ORG-BE-ADR-0014 (group origins and containment of role grants) and ORG-BE-ADR-0015 (dependency vulnerability gate, org status *proposed*) with the terms below. The abstract terms in those ADRs
+KoalixCRM follows the org backend ADRs (0001–0013) as-written, except for the ORG-BE-ADR-0013 deviations listed under "Isolation & authorization layer status". It adopts sections 8 to 10 of ORG-BE-ADR-0014 (group origins, containment of role grants, projection as the only writer of group permissions) and ORG-BE-ADR-0015 (dependency vulnerability gate, org status *proposed*) with the terms below. The abstract terms in those ADRs
 bind to the following KoalixCRM concretes:
 
 | Abstract term (org ADR) | KoalixCRM concrete |
@@ -34,9 +34,11 @@ bind to the following KoalixCRM concretes:
 | the group namespace prefixes (org ADR-0014 §8) | internal `koalixcrm:<workspaceId>:<name>`, external `oidc:<tenantAlias>:<name>`. No reserved prefix for the service-account group: every other name is refused for a role |
 | the group-namespace module (org ADR-0014 §9) | `koalixcrm/core/group_namespace.py` |
 | the issuer-to-tenant registry (org ADR-0014 §9) | `core.OidcTenant`, bound by `Workspace.oidc_tenant` |
-| the canonical access module | `koalixcrm/core/access.py` — `roles_in_workspace()`, `is_unrestricted_actor()` (unrestricted-actor predicate), `effective_roles()`, `user_workspaces()`, `permissions_for_role()` |
-| the per-app role-policy module | not yet implemented — target `koalixcrm/{app}/permission_policy.py` |
-| the service-account group setting | `settings.M2M_MICROSERVICE_GROUP_NAME`, for model permissions only; the service-account signal is `core.ServiceAccountGrant` (ADR-0025) |
+| the canonical access module | `koalixcrm/core/access.py` — `roles_in_workspace()`, `is_unrestricted_actor()` (unrestricted-actor predicate), `effective_roles()`, `user_workspaces()` |
+| the per-app role-policy module | `koalixcrm/{app}/permission_policy.py`, collected by `koalixcrm/core/role_policy.py` |
+| the role-policy projection command | `manage.py project_group_permissions [--dry-run]` |
+| the service-account signal | `core.ServiceAccountGrant` (ADR-0025) |
+| the service-account permission carrier | none: the permissions come directly from the `SYSTEM` policy (ADR-0028) |
 | the product's architect role | `dev-kxcrm-architect` |
 | the product's Python QA role | `dev-kxcrm-python-qa-engineer` |
 | the QA import-boundary gate | greps `koalixcrm_microservices/*` and `*_api_py/*` for forbidden Django imports |
@@ -63,11 +65,20 @@ Org ADR-0013 requires this status to be recorded rather than assumed.
 | ADR-0008 line 4 — RLS | planned | no Postgres RLS policies |
 | ADR-0008 line 5 — connection-bound outbound calls | planned | |
 | ADR-0013 layer 1 — model permissions | in force | `koalixcrm/shared/permissions.py::ModelPermissionsWithListView`, and `ReadModelPermissions` for read-only lookups via POST |
-| ADR-0013 layer 2 — workspace-scoped role narrowing | not in force | [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429) — needs the policy projection first |
-| ADR-0013 — role-policy projection | not in force | [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429). `Group.permissions` is not derived from roles. `koalixcrm/core/access.py::permissions_for_role()` is a hardcoded role→verb map referenced **only from tests** — no production path derives a permission from the role value. |
+| ADR-0013 layer 2 — workspace-scoped role narrowing | in force | `koalixcrm.core.auth_backends.WorkspaceRoleBackend`, [ADR-0028](0028-role-permissions-per-workspace.md) |
+| ADR-0013 — role-policy projection | in force | `Group.permissions` of role groups is output of `permission_policy.py`, ADR-0028 |
+| ADR-0013 — custom actions declare permissions | in force | `action_permissions` on views, `required_permissions` on admin actions |
 | ADR-0014 §9 — containment of role grants | in force | `koalixcrm/core/group_namespace.py`, ADR-0025 section 3, REQ-0028 AC-15; tests in `koalixcrm/core/tests/test_group_namespace.py` |
-| ADR-0014 §10 — projection as the only writer of an external group's permissions | not in force | needs the role-policy projection, [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429) |
-| ADR-0008 / ADR-0013 negative-test gate | in force for tenant isolation; not in force for layer 2 | `koalixcrm/shared/tests/test_workspace_url_authorization.py`, `test_foreign_key_isolation_api.py`; role narrowing tests belong to #429 |
+| ADR-0014 §10 — projection as the only writer of an external group's permissions | in force | ADR-0028 §20 |
+| ADR-0008 / ADR-0013 negative-test gate | in force | tenant isolation and role narrowing (REQ-0053, REQ-0054) |
+
+Deviations from ORG-BE-ADR-0013, decided in [ADR-0028](0028-role-permissions-per-workspace.md):
+
+| Org rule | KoalixCRM | Reason |
+|----------|------------|--------|
+| layer 2 is a DRF permission class | an authentication backend, first in `AUTHENTICATION_BACKENDS`, that only raises `PermissionDenied` | the rule also covers the Django admin; Django stops the backend chain on `PermissionDenied`, so a first backend removes rights |
+| the service account has a permission-carrier group | permissions directly from `SYSTEM` | a group shared with people would give them `SYSTEM` rights |
+| the first policy of an app is the blanket set | narrow from the first projection | the role table of REQ-0053 applies at once |
 
 ### Dependency vulnerability gate status (ORG-BE-ADR-0015)
 
@@ -86,14 +97,22 @@ references until implementation issues exist.
 
 ### Role vocabulary
 
-The role names are **not yet aligned with WFS** and diverge in two ways ([#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429) Part A):
-KoalixCRM stores snake_case values (`line_manager`) where WFS stores PascalCase names
-(`LineManager`), and four WFS roles are missing entirely — `ContractResponsible`, `OFFICE`,
-`SYSTEM` (the service-account role the projection needs) and `Kiosk` (the shared-terminal role,
-member of `ROLES_WITHOUT_BASELINE`, which is granted nothing it is not explicitly given).
-KoalixCRM also models roles as `models.TextChoices` where WFS uses a `Role` table; the projection
-works with either shape, and the decision to keep `TextChoices` is recorded here rather than
-treated as accidental.
+KoalixCRM stores roles as `models.TextChoices` (`koalixcrm/core/models/access.py`), not as a role table;
+the projection works on the stored value.
+
+| Value | Label |
+|-------|-------|
+| `admin` | Admin |
+| `sales` | Sales |
+| `purchasing` | Purchasing |
+| `warehouse` | Warehouse |
+| `accounting` | Accounting |
+| `product_data` | Product Data |
+| `project_manager` | Project Management |
+| `employee` | Employee |
+| `viewer` | Viewer |
+
+The service account is no role: its permissions are declared under the policy constant `SYSTEM`.
 
 ## Notes
 

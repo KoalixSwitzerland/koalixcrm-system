@@ -16,7 +16,7 @@ architecture.
 
 | Document | Description |
 |---|---|
-| [QQ_SD_AccessControl.md](QQ_SD_AccessControl.md) | Authentication mechanisms (OIDC, Bearer JWT, M2M), workspace-scoped RBAC (seven roles, permission mapping), and Django permission integration |
+| [QQ_SD_AccessControl.md](QQ_SD_AccessControl.md) | Authentication mechanisms (OIDC, Bearer JWT, M2M), workspace-scoped RBAC (nine roles, permission policy), and Django permission integration |
 
 ### Configuration
 

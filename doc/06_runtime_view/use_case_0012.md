@@ -10,6 +10,7 @@
 
 ## Akteure
 - **Primär:** Lagerarbeiter (Kit-Kommissionierung) und Fertigungsplaner (Produktionsauftrag) — beide eingeloggte Benutzer mit Schreibrecht auf Lagerbewegungen im aktiven Workspace
+- **Rollen** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin, Lager
 - **System:** KoalixCRM-Backend (DRF), KoalixCRM-Frontend (Next.js/Refine), Celery-Worker (BOM-Explosion)
 
 ## Vorbedingungen

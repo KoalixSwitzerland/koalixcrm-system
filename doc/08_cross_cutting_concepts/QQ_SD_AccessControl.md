@@ -5,10 +5,10 @@
 | Aspect | Status | Details |
 |--------|--------|---------|
 | Authentication Model | Implemented | OIDC Authorization Code Flow with PKCE (browser), OIDC access token Bearer JWT (REST API), OAuth 2.0 Client Credentials Grant (M2M), Django session, HTTP Basic |
-| Authorization Model | Implemented | RBAC — role grants per workspace via `RoleInWorkspace`; a role in the URL workspace is required; Django model permissions enforced by `ModelPermissionsWithListView` |
+| Authorization Model | Implemented | RBAC — role grants per workspace via `RoleInWorkspace`; the roles in the active workspace decide each model permission, over REST and in the Django admin ([ADR-0028](../09_architecture_decisions/0028-role-permissions-per-workspace.md)) |
 | User Groups | N/A (configured at runtime) | Django auth `Group` objects; the RBAC substrate binds groups to workspaces, not individual users |
-| Roles | 7 | `admin`, `editor`, `viewer`, `commenter`, `employee`, `line_manager`, `project_manager` |
-| Permissions | 4 (Django standard) | `add`, `change`, `delete`, `view` — Django model permissions, assigned to users and groups; not derived from roles |
+| Roles | 9 | `admin`, `sales`, `purchasing`, `warehouse`, `accounting`, `product_data`, `project_manager`, `employee`, `viewer` |
+| Permissions | 4 (Django standard) | `add`, `change`, `delete`, `view` — Django model permissions; the permissions of role groups are derived from the roles |
 | Multi-Tenancy | Yes | Shared-schema multi-tenancy; `Workspace` is the tenant root; `WorkspaceScopedModel` carries a mandatory `workspace` FK; automatic row-level filtering via `WorkspaceAwareManager` |
 
 ## Authentication Model
@@ -94,10 +94,13 @@ Service.
 
 ### Authentication Backend Chain
 
-For browser-based requests, Django iterates `AUTHENTICATION_BACKENDS` in order:
+Django iterates `AUTHENTICATION_BACKENDS` in order:
 
-1. `koalixcrm.auth.oidc_backend.OIDCAuthenticationBackend` — handles OIDC callbacks.
-2. `django.contrib.auth.backends.ModelBackend` — handles username/password fallback.
+1. `koalixcrm.core.auth_backends.WorkspaceRoleBackend` — authenticates nobody; removes permissions that
+   the roles in the active workspace do not cover.
+2. `koalixcrm.auth.oidc_backend.OIDCAuthenticationBackend` — handles OIDC callbacks.
+3. `django.contrib.auth.backends.ModelBackend` — handles username/password fallback and grants the group
+   permissions.
 
 For REST API requests, DRF iterates `DEFAULT_AUTHENTICATION_CLASSES` in order:
 
@@ -146,28 +149,27 @@ The authorization model is **Role-Based Access Control (RBAC)** scoped to worksp
 
 ### Decision Points
 
-Authorization decisions are made at three points:
-
 1. **URL workspace** (`WorkspaceMembershipPermission`, installed for every DRF view by
    `koalixcrm/core/apps.py`): the caller holds at least one role in the `<workspace_id>` of the
    URL, or receives `403`. Superusers and the service account are exempt from the role
    requirement, not from the requirement that the workspace is active.
-2. **DRF permission class** (`ModelPermissionsWithListView`): enforces Django model-level
-   permissions (`add`, `change`, `delete`, `view`) per HTTP method on REST API ViewSets.
-3. **Django Admin** (`WorkspaceScopedModelAdmin` / Django's built-in admin permission
-   checks): restricts admin change-lists and change-forms to staff users with the
-   appropriate model permissions.
+2. **Model permission** (`ModelPermissionsWithListView` on REST, the permission methods of the admin):
+   both ask `user.has_perm()`.
+3. **Workspace role** (`WorkspaceRoleBackend`): `has_perm()` is denied unless the roles of the caller in
+   the active workspace cover the permission. The service account receives the `SYSTEM` permissions and
+   nothing else; a superuser is not checked.
+4. **Rules beyond the model permission**: rows of a document follow the document, the roles that are
+   limited to own rows see only those, custom actions name their permissions, cost fields require
+   `reporting.view_resourceprice`.
 
-The role value does not narrow the model permissions: any role in the workspace passes the URL
-check, and the Django model permissions of the user decide the action
-([koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429)).
+The rules are decided in [ADR-0028](../09_architecture_decisions/0028-role-permissions-per-workspace.md).
 
 ### Default Access Policy
 
 The global default permission for all REST API endpoints is `IsAuthenticated`
-(`DEFAULT_PERMISSION_CLASSES` in `base_settings.py`). Unauthenticated requests receive
-`401 Unauthorized`. Authenticated users without the required model permission receive
-`403 Forbidden`.
+(`DEFAULT_PERMISSION_CLASSES` in `base_settings.py`). Every view under a workspace route additionally
+requires a model permission. Unauthenticated requests receive `401 Unauthorized`. Authenticated users
+without the required permission receive `403 Forbidden`.
 
 ### Authorization Flow
 
@@ -175,37 +177,32 @@ The global default permission for all REST API endpoints is `IsAuthenticated`
 flowchart TD
     subgraph AuthzFlow["Authorization Decision Flow"]
         R["Request"] --> AC{"Authenticated?"}
-        AC -->|"yes"| RW{"Role in the\nURL workspace?"}
         AC -->|"no"| E1["401 Unauthorized"]
+        AC -->|"yes"| RW{"Role in the\nactive workspace?"}
         RW -->|"no"| E3["403 Forbidden"]
-        RW -->|"yes"| MP{"ModelPermissionsWithListView\ncheck (ViewSets that declare it)"}
-        MP -->|"user has model perm"| G["Access Granted"]
-        MP -->|"user lacks model perm"| E2["403 Forbidden"]
-
-        WS["workspace_id in URL"] --> WCM["WorkspaceContextMiddleware\nactivate_workspace(workspace)"]
-        WCM --> WAM["WorkspaceAwareManager\nfilters all QuerySets to active workspace"]
-        WAM --> G
+        RW -->|"yes"| WR{"WorkspaceRoleBackend:\ndo the roles cover\nthe permission?"}
+        WR -->|"no"| E2["403 Forbidden"]
+        WR -->|"yes"| MP{"Group permission\npresent?"}
+        MP -->|"no"| E2
+        MP -->|"yes"| OBJ{"Document and\nown-row rules"}
+        OBJ -->|"row not permitted"| E4["404 or 403"]
+        OBJ -->|"permitted"| G["Access Granted"]
     end
 ```
 
-**Caption: Figure 2 — Authorization decision flow combining URL workspace check, DRF permission class and workspace queryset scoping**
+**Caption: Figure 2 — Authorization decision flow: URL workspace, workspace role, group permission and row rules**
 
-### `permissions_for_role()` — Role-to-Permission Mapping
+### Role-Permission Policy
 
-Defined in `koalixcrm/core/access.py` (CR-8 §8.2, §9.8):
+Each app declares the permissions of its own models per role in `koalixcrm/<app>/permission_policy.py`
+(`permissions_for_role(role) -> set[codename]`); `koalixcrm/core/role_policy.py` collects the modules. A
+system check reports every model without exactly one row. The table itself is
+[REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md).
 
-```text
-ADMIN           → {add, change, delete, view}
-EDITOR          → {add, change, view}
-VIEWER          → {view}
-COMMENTER       → {view}
-EMPLOYEE        → {view}
-LINE_MANAGER    → {add, change, view}
-PROJECT_MANAGER → {add, change, view}
-```
-
-Only tests call this function. No request is authorized through this mapping; role-narrowed model
-permissions are [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429).
+The declaration is projected onto `Group.permissions` of every group with a role or with the prefix
+`koalixcrm:` or `oidc:`, after each change of a role assignment and after `migrate`;
+`manage.py project_group_permissions [--dry-run]` runs it on demand. Nothing else writes the permissions
+of these groups ([REQ-0054](../01_introduction_and_goals/requirements/REQ-0054.md)).
 
 ### `effective_roles()` — Role Resolution
 
@@ -230,9 +227,9 @@ users with a `core.ServiceAccountGrant`.
 
 ## User Groups
 
-User groups are standard Django `auth.Group` objects. There is no fixed set of groups
-defined in code; administrators create them. Their role in the RBAC model is to serve as the
-subject of `RoleInWorkspace` grants.
+User groups are standard Django `auth.Group` objects and the subject of `RoleInWorkspace` grants. Every
+workspace has one group per role, `koalixcrm:<workspace id>:<role>`, created without members. Superusers
+manage further groups and all memberships.
 
 The name of a group decides where it can hold a role (`koalixcrm/core/group_namespace.py`,
 [ADR-0025](../09_architecture_decisions/0025-federated-identity-authority-signals.md) section 3):
@@ -241,14 +238,15 @@ The name of a group decides where it can hold a role (`koalixcrm/core/group_name
 |------|--------------------|
 | `koalixcrm:<workspace id>:<name>` | this workspace only |
 | `oidc:<tenant alias>:<name>` | the workspaces whose `oidc_tenant` has this alias |
-| any other name | no workspace; the group can still carry model permissions |
+| any other name | no workspace; its permissions take effect in a workspace only as far as a role of the user covers them |
 
 A role with a group that does not fit is refused, and so is a later change that would break the
 fit: a new group name, another tenant on the workspace, or another alias on the tenant.
 
 A user gains workspace access by membership in one or more groups that have a
 `RoleInWorkspace` entry linking that group to the target workspace. The same user can
-hold different roles in different workspaces by belonging to different groups.
+hold different roles in different workspaces by belonging to different groups. Several roles in one
+workspace add up.
 
 Groups from the OIDC provider are additively merged into Django groups on each successful
 login via `_sync_groups_from_provider()`. Existing Django group assignments are never removed
@@ -257,86 +255,28 @@ registered as `core.OidcTenant`.
 
 ## Roles
 
-All roles are defined in the `Role` TextChoices enum in
-`koalixcrm/core/models/access.py` (CR-8 §8.2). The descriptions and permissions per role below
-are the mapping of `permissions_for_role()`, which no request is authorized through
-([koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429)). At runtime each
-role grants access to its workspace, and the Django model permissions decide the action.
+The roles are the values of the `Role` TextChoices enum in `koalixcrm/core/models/access.py`. Only
+superusers assign them.
 
-### `admin`
+| Value | Label | Task |
+|-------|-------|------|
+| `admin` | Admin | Everything in the workspace |
+| `sales` | Sales | Contacts, contracts, offers, orders, invoices, subscriptions |
+| `purchasing` | Purchasing | Contacts, contracts, purchase orders |
+| `warehouse` | Warehouse | Delivery notes, stock and stock movements |
+| `accounting` | Accounting | Invoices, credit notes, reminders, payment terms |
+| `product_data` | Product Data | Products, attributes, sales prices |
+| `project_manager` | Project Management | Projects, tasks, work, estimations |
+| `employee` | Employee | Own work entries, read access to projects |
+| `viewer` | Viewer | Read access |
 
-| Property | Value |
-|----------|-------|
-| **Name** | `admin` |
-| **Display label** | Admin (full control) |
-| **Description** | Full read/write within a workspace, including workspace-level configuration |
-| **Permissions** | `add`, `change`, `delete`, `view` |
-| **Source** | `koalixcrm/core/models/access.py` — `Role.ADMIN` |
-
-### `editor`
-
-| Property | Value |
-|----------|-------|
-| **Name** | `editor` |
-| **Display label** | Editor (edit + read) |
-| **Description** | Can create and modify records within a workspace |
-| **Permissions** | `add`, `change`, `view` |
-| **Source** | `koalixcrm/core/models/access.py` — `Role.EDITOR` |
-
-### `viewer`
-
-| Property | Value |
-|----------|-------|
-| **Name** | `viewer` |
-| **Display label** | Viewer (read only) |
-| **Description** | Read-only access to workspace records |
-| **Permissions** | `view` |
-| **Source** | `koalixcrm/core/models/access.py` — `Role.VIEWER` |
-
-### `commenter`
-
-| Property | Value |
-|----------|-------|
-| **Name** | `commenter` |
-| **Display label** | Commenter (read + comment) |
-| **Description** | Read access plus comment rights (commenting is app-specific; the core mapping grants `view`) |
-| **Permissions** | `view` |
-| **Source** | `koalixcrm/core/models/access.py` — `Role.COMMENTER` |
-
-### `employee`
-
-| Property | Value |
-|----------|-------|
-| **Name** | `employee` |
-| **Display label** | Employee (WFS: workflow participant) |
-| **Description** | WFS workflow participant; per-app code can layer in object-level permissions |
-| **Permissions** | `view` |
-| **Source** | `koalixcrm/core/models/access.py` — `Role.EMPLOYEE` |
-
-### `line_manager`
-
-| Property | Value |
-|----------|-------|
-| **Name** | `line_manager` |
-| **Display label** | Line Manager (WFS: people management) |
-| **Description** | Team-lead role with people-management editing rights; no destructive operations |
-| **Permissions** | `add`, `change`, `view` |
-| **Source** | `koalixcrm/core/models/access.py` — `Role.LINE_MANAGER` |
-
-### `project_manager`
-
-| Property | Value |
-|----------|-------|
-| **Name** | `project_manager` |
-| **Display label** | Project Manager (WFS: project lead) |
-| **Description** | Project-lead role with full project and reporting access; no destructive operations |
-| **Permissions** | `add`, `change`, `view` |
-| **Source** | `koalixcrm/core/models/access.py` — `Role.PROJECT_MANAGER` |
+The service account of the own services is no role; its permissions are the `SYSTEM` entries of the
+policies.
 
 ## Permissions
 
-Django uses four standard model-level permission actions. The `ModelPermissionsWithListView`
-class maps HTTP methods to these actions:
+`ModelPermissionsWithListView` maps the HTTP method to a Django model permission; a custom action names its
+permissions in `action_permissions`, and an admin action in `required_permissions`.
 
 | HTTP Method | Required Permission |
 |-------------|---------------------|
@@ -346,23 +286,8 @@ class maps HTTP methods to these actions:
 | `DELETE` | `<app_label>.delete_<model_name>` |
 | `OPTIONS` / `HEAD` | (no permission required) |
 
-| Permission Action | Description | Granted To Roles | Scope |
-|---|---|---|---|
-| `view` | Read records | `admin`, `editor`, `viewer`, `commenter`, `employee`, `line_manager`, `project_manager` | Per-workspace |
-| `add` | Create records | `admin`, `editor`, `line_manager`, `project_manager` | Per-workspace |
-| `change` | Update records | `admin`, `editor`, `line_manager`, `project_manager` | Per-workspace |
-| `delete` | Delete records | `admin` only | Per-workspace |
-
-## Role-Permission Matrix
-
-The matrix shows the mapping of `permissions_for_role()`, not an enforced restriction.
-
-| Permission | `admin` | `editor` | `viewer` | `commenter` | `employee` | `line_manager` | `project_manager` |
-|---|---|---|---|---|---|---|---|
-| `view` | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `add` | Yes | Yes | No | No | No | Yes | Yes |
-| `change` | Yes | Yes | No | No | No | Yes | Yes |
-| `delete` | Yes | No | No | No | No | No | No |
+The role-entity table with all levels is in
+[REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md).
 
 ## Multi-Tenancy and Workspace Isolation
 
@@ -406,7 +331,8 @@ The `ContextVar` is set and cleared around each request by `WorkspaceContextMidd
 4. After the response, `deactivate_workspace()` resets the `ContextVar`.
 
 An authenticated user other than a superuser without any accessible workspace sees no
-workspace-scoped record. M2M requests carry no session; their workspace is that of the URL.
+workspace-scoped record and holds no model permission of koalixcrm. M2M requests carry no session; their
+workspace is that of the URL.
 
 ### Workspace Context Resolution
 
@@ -460,24 +386,24 @@ filter the returned data.
 | UC-WA-01 Login via OIDC | None (public) | None | Creates the authenticated identity; all downstream checks depend on the session established here |
 | UC-WA-02 Logout | Any authenticated user | None | No workspace role required; any user may terminate their own session |
 | UC-WA-03 Switch Active Workspace | Any role in target workspace | None (checked via `user_workspaces()`) | `user_workspaces(user)` filters the accessible workspace set; superusers and the service account bypass the check; HTTP 403 returned for inaccessible workspaces |
-| UC-WA-04 Manage Workspaces (Admin CRUD) | Django Admin (`is_staff=True`) | `core.add_workspace`, `core.change_workspace` | Only staff users can create or modify workspace records via Admin |
-| UC-WA-05 Manage Role Assignments (Admin CRUD) | Django Admin (`is_staff=True`) | `core.add_roleinworkspace`, `core.change_roleinworkspace`, `core.delete_roleinworkspace` | Changes take effect immediately on the next request; no cache flush required |
+| UC-WA-04 Manage Workspaces (Admin CRUD) | Django Admin, superuser | `is_superuser` | Only superusers create or modify workspaces |
+| UC-WA-05 Manage Role Assignments (Admin CRUD) | Django Admin, superuser | `is_superuser` | Changes take effect on the next request; the group permissions follow after the commit |
 | UC-WA-06 Initialize Default Templates (Admin CLI) | System operator (OS access) | Database + filesystem write access | Management command; Django permission model does not apply |
 | UC-WA-07 Set Display Timezone | Any authenticated user | None | No workspace role required; affects own session only |
 | UC-WA-08 Authenticate via REST API | None (public) | None | Creates `request.user`; downstream ViewSet permissions gate further access |
-| UC-CON-* Contacts (CRUD) | Any `RoleInWorkspace` in active workspace | `view` (GET), `add` (POST), `change` (PUT/PATCH), `delete` (DELETE) | Unauthenticated requests: 401; insufficient permission: 403; all queries scoped to active workspace |
-| UC-CS-* Contracts and Sales (CRUD) | Any `RoleInWorkspace` in active workspace | `view` (GET), `add` (POST), `change` (PUT/PATCH), `delete` (DELETE) | Same pattern as Contacts; all models are `WorkspaceScopedModel` instances |
-| UC-PP-* Products and Pricing (CRUD) | Any `RoleInWorkspace` in active workspace | `view`/`add`/`change`/`delete` per HTTP method via `ModelPermissionsWithListView` | Same scoping pattern |
-| UC-REP-* Reporting and Export (CRUD) | Any `RoleInWorkspace` in active workspace | `view`/`add`/`change`/`delete` per HTTP method | Same scoping pattern; `TaskInlineAdminView` is read-only (no add/delete) |
-| UC-ACC-* Accounting (CRUD) | Django Admin: `is_staff=True`; REST API: role in URL workspace | `view`/`add`/`change`/`delete` | Accounting models are global (not workspace-scoped); REST requires a role in the URL workspace and the model permission |
-| UC-UEX-* User Extensions (Admin) | Django Admin: `is_staff=True` | Standard model permissions | No REST write endpoints exist; all mutations are Admin-only; `WorkspaceScopedModelAdmin` scopes change-lists to active workspace |
+| UC-CON-* Contacts (CRUD) | A role in the active workspace that covers the permission | `view` (GET), `add` (POST), `change` (PUT/PATCH), `delete` (DELETE) | Unauthenticated requests: 401; insufficient permission: 403; all queries scoped to active workspace |
+| UC-CS-* Contracts and Sales (CRUD) | A role in the active workspace that covers the permission | `view` (GET), `add` (POST), `change` (PUT/PATCH), `delete` (DELETE) | Same pattern as Contacts; all models are `WorkspaceScopedModel` instances |
+| UC-PP-* Products and Pricing (CRUD) | A role in the active workspace that covers the permission | `view`/`add`/`change`/`delete` per HTTP method via `ModelPermissionsWithListView` | Same scoping pattern |
+| UC-REP-* Reporting and Export (CRUD) | A role in the active workspace that covers the permission | `view`/`add`/`change`/`delete` per HTTP method | Same scoping pattern; `TaskInlineAdminView` is read-only (no add/delete) |
+| UC-ACC-* Accounting (CRUD) | Django Admin: `is_staff=True`; REST API: role in URL workspace | `view`/`add`/`change`/`delete` | Accounting models are global (not workspace-scoped); no role covers an accounting model, so only superusers and, for report data, the service account reach them |
+| UC-UEX-* User Extensions (Admin) | Django Admin: `is_staff=True`, role `admin` | Standard model permissions | No REST write endpoints exist; all mutations are Admin-only; `WorkspaceScopedModelAdmin` scopes change-lists to active workspace |
 
 ## Access Control on Interfaces
 
 | Interface | Endpoint / Channel | Auth Required | Role/Permission Required | Notes |
 |-----------|-------------------|---------------|--------------------------|-------|
-| REST API — all domains | `/<app>/api/v1/<workspace_id>/<resource>/` | Yes — Bearer JWT or Session | Role in the URL workspace; `ModelPermissionsWithListView` on ViewSets that declare it | Priority-ordered DRF auth chain; 401 for unauthenticated, 403 for insufficient permission |
-| REST API — Accounting | `/koalixcrm_accounting/api/v1/<workspace_id>/accounts/`, `accounting-periods/`, `bookings/`, `product-categories/` | Yes | Role in the URL workspace; model permission | Global models; workspace scoping not enforced at data level |
+| REST API — all domains | `/<app>/api/v1/<workspace_id>/<resource>/` | Yes — Bearer JWT or Session | Role in the URL workspace; model permission covered by the role | Priority-ordered DRF auth chain; 401 for unauthenticated, 403 for insufficient permission |
+| REST API — Accounting | `/koalixcrm_accounting/api/v1/<workspace_id>/accounts/`, `accounting-periods/`, `bookings/`, `product-categories/` | Yes | Superuser, or the service account for report data | Global models; workspace scoping not enforced at data level |
 | REST API — pdf-export-processes | `/koalixcrm_core/api/v1/<workspace_id>/pdf-export-processes/` | Yes | Role in the URL workspace; model permission; GET and PATCH only | Creation only via admin action; `http_method_names` restricts to GET and PATCH |
 | Django Admin | `/admin/` | Yes — OIDC session | `is_staff=True` | Non-staff users are logged out with HTTP 403 at callback; `WorkspaceScopedModelAdmin` adds workspace filtering |
 | OIDC login | `/auth/login/`, `/auth/login/<provider>/`, `/auth/callback/<provider>/` | No (public entry points) | None | Redirect/callback flow; result is session creation |
@@ -497,8 +423,8 @@ filter the returned data.
 | `OIDC_ACCEPTED_AUDIENCES` | Server-side environment variable | Accepted audience values; empty list disables audience checking |
 | `session['active_workspace_id']` (Settings) | User-owned session value; validated against `user_workspaces()` on every switch | The session value is only accepted when the referenced workspace is in the user's accessible set |
 | `session['django_timezone']` (Settings) | User-owned session value | No privileged access required; any authenticated user may set their own session timezone |
-| `RoleInWorkspace` records | Django Admin — requires `is_staff=True` plus `core.add_roleinworkspace` etc. | Editing role grants requires admin privileges; changes take effect immediately per-request |
-| `Workspace.is_active` | Django Admin — requires `is_staff=True` | Deactivating a workspace removes it from all user session switchers immediately |
+| `RoleInWorkspace` records | Django Admin — superuser | Only superusers edit role grants; changes take effect on the next request |
+| `Workspace.is_active` | Django Admin — superuser | Deactivating a workspace removes it from all user session switchers immediately |
 
 ## Access Control Architecture Diagram
 
@@ -519,7 +445,7 @@ flowchart TD
     end
 
     subgraph AuthZLayer["Authorization Layer"]
-        PERM["WorkspaceMembershipPermission\n+ ModelPermissionsWithListView"]
+        PERM["WorkspaceMembershipPermission\n+ ModelPermissionsWithListView\n+ WorkspaceRoleBackend"]
         WCM["WorkspaceContextMiddleware\nactivate_workspace(ContextVar)"]
         EFF["roles_in_workspace(user, workspace_id)"]
     end
@@ -556,7 +482,6 @@ flowchart TD
 |---------|--------------|------------------------|----------|
 | `BasicAuthentication` registered in production | `BasicAuthentication` is listed as priority 4 in `DEFAULT_AUTHENTICATION_CLASSES` and is active in production deployments | Remove `BasicAuthentication` from `DEFAULT_AUTHENTICATION_CLASSES` in all non-development settings; restrict it to a development-only settings file | High |
 | No object-level grants (CR-10 deferred) | Only workspace-level grants (`RoleInWorkspace`) are implemented; per-object role grants (`RoleOnObject`) are explicitly deferred to CR-10 | Implement CR-10 object-level grants when fine-grained per-record access control is required; the `effective_roles()` function is already structured to support this extension | Medium |
-| Role value does not narrow model permissions | Any role in a workspace passes the URL check; the Django model permissions of the user apply in every workspace in which the user holds a role. `permissions_for_role()` is called by tests only | Workspace-scoped role narrowing and role-policy projection ([koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429)) | Medium |
 | Accounting domain missing workspace data scoping | Accounting models (`Account`, `AccountingPeriod`, `Booking`) are global and not `WorkspaceScopedModel` instances; the REST URL carries a `workspace_id` segment that is not used for data filtering | Evaluate whether accounting data should be workspace-scoped; if not, remove the `workspace_id` segment from accounting API URLs or explicitly document that it is ignored | Low |
 | JWKS cache invalidation on key rotation | JWKS and OIDC discovery documents are cached for 3600 seconds; provider key rotations take up to one hour to propagate | Add a manual cache invalidation mechanism or reduce cache TTL with a fallback re-fetch on `kid` not found | Low |
 | Audit log for privileged admin operations | `WorkspaceSwitchEvent` provides an audit trail for workspace switches, but there is no audit log for `RoleInWorkspace` creation/modification/deletion | Add Django Admin log integration or a signal-based audit log for `RoleInWorkspace` changes to track privilege escalation events | Medium |
@@ -565,6 +490,7 @@ flowchart TD
 
 - Role and `RoleInWorkspace` models: `koalixcrm/core/models/access.py`
 - Access helper functions: `koalixcrm/core/access.py`
+- Workspace role backend and role policy: `koalixcrm/core/auth_backends.py`, `koalixcrm/core/role_policy.py`, `koalixcrm/<app>/permission_policy.py`
 - Workspace model: `koalixcrm/core/models/workspace.py`
 - WorkspaceScopedModel: `koalixcrm/core/models/workspace_scoped.py`
 - WorkspaceAwareManager and context helpers: `koalixcrm/core/managers/workspace_aware.py`
@@ -586,6 +512,6 @@ flowchart TD
 | Figure | Title |
 |--------|-------|
 | Figure 1 | Authentication entry points and class chains for browser and REST API requests |
-| Figure 2 | Authorization decision flow combining DRF permission class and workspace queryset scoping |
+| Figure 2 | Authorization decision flow: URL workspace, workspace role, group permission and row rules |
 | Figure 3 | WorkspaceContextMiddleware workspace resolution flow |
 | Figure 4 | Access control architecture: authentication, authorization, and workspace isolation layers |

@@ -178,7 +178,7 @@ app. This is a parameterization decision that would require a migration if chang
 | `KOALIXCRM_PLUGINS` | `('koalixcrm.subscriptions',)` | Constant | `base_settings.py:45-47` | Apps treated as optional plugins by the plugin loading system | Adding/removing entries changes which apps are managed as plugins |
 | `MIDDLEWARE` | 7-entry ordered list | Constant | `base_settings.py:49-59` | Fixed Django middleware stack including `WorkspaceContextMiddleware` and `TimezoneMiddleware` | Order matters; inserting or removing a middleware can break authentication, session handling, or workspace scoping |
 | `AUTH_PASSWORD_VALIDATORS` | 4-entry list of Django built-in validators | Constant | `base_settings.py:90-103` | Password strength rules enforced during user creation and password change | Removing validators weakens password security |
-| `AUTHENTICATION_BACKENDS` | 2-entry list (`OIDCAuthenticationBackend`, `ModelBackend`) | Constant | `base_settings.py:164-167` | Django authentication backend chain; determines how credentials are resolved | Order matters: OIDC is tried first; removing `ModelBackend` disables username/password login |
+| `AUTHENTICATION_BACKENDS` | 3-entry list (`WorkspaceRoleBackend`, `OIDCAuthenticationBackend`, `ModelBackend`) | Constant | `base_settings.py` | Django authentication backend chain; determines how credentials are resolved and permissions are decided | `WorkspaceRoleBackend` is first; `CoreConfig.ready()` puts it there and a system check reports another order. Removing `ModelBackend` disables username/password login and group permissions |
 
 **Source Reference:** `projectsettings/settings/base_settings.py`
 
@@ -246,7 +246,7 @@ app. This is a parameterization decision that would require a migration if chang
 | `JWKS_CACHE_TIMEOUT` (3600 s) | UC-WA-01 Login via OIDC, UC-WA-08 REST API Authentication | Determines how long signing keys are cached; a longer timeout delays response to IdP key rotation |
 | `OIDC_DISCOVERY_CACHE_TIMEOUT` (3600 s) | UC-WA-01, UC-WA-02, UC-WA-08 | Controls how often the OIDC discovery document is refreshed; affects `end_session_endpoint` discovery in logout |
 | JWT algorithm `RS256` | UC-WA-01, UC-WA-08 | Enforces asymmetric signature validation; tokens signed with other algorithms are rejected |
-| `AUTHENTICATION_BACKENDS` order | UC-WA-01, UC-WA-08 | OIDC backend is tried before `ModelBackend`; determines which authentication path resolves first |
+| `AUTHENTICATION_BACKENDS` order | UC-WA-01, UC-WA-08 | `WorkspaceRoleBackend` decides permissions first; the OIDC backend is tried before `ModelBackend` for authentication |
 | `task_reject_on_worker_lost` / `task_acks_late` | UC-REP (PDF export async path) | Controls retry behavior for background tasks; `False`/`False` means tasks are not automatically retried on failure |
 | Prod SQS `wait_time_seconds` (20 s) | UC-REP (PDF export queue consumption) | Long-poll reduces empty-receive API calls; maximum AWS SQS value |
 | SQS poller `VisibilityTimeout` (60 s) | All async PDF export use cases | Must exceed dispatch processing time to prevent duplicate delivery |

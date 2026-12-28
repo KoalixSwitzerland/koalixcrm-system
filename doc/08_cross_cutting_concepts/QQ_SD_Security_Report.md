@@ -133,28 +133,23 @@ Authorization uses a workspace-scoped Role-Based Access Control model defined in
 flowchart LR
     User -->|member of| Group
     Group -->|bound via| RoleInWorkspace
-    RoleInWorkspace -->|at role| Role["Role (ADMIN / EDITOR / VIEWER / COMMENTER / EMPLOYEE / LINE_MANAGER / PROJECT_MANAGER)"]
+    RoleInWorkspace -->|at role| Role["Role (admin, sales, purchasing, warehouse, accounting,\nproduct_data, project_manager, employee, viewer)"]
     RoleInWorkspace -->|scoped to| Workspace
-    Role -->|maps to permissions via| permissions_for_role["permissions_for_role()"]
-    permissions_for_role --> Permissions["add / change / delete / view"]
+    Role -->|policy per app| Policy["permissions_for_role()"]
+    Policy -->|projected onto| GroupPerms["Group.permissions"]
+    Role -->|narrows per request| Backend["WorkspaceRoleBackend"]
 ```
 
 Figure 2 — RBAC model
 
-**Role-to-permission mapping** (from `core/access.py`, CR §9.8):
+Each app declares the permissions of its own models per role in `permission_policy.py`; the table is
+[REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md). `WorkspaceRoleBackend`, the first
+authentication backend, denies every permission that the roles in the active workspace do not cover, over
+REST and in the Django admin
+([ADR-0028](../09_architecture_decisions/0028-role-permissions-per-workspace.md)).
 
-| Role | Permissions |
-|---|---|
-| `ADMIN` | add, change, delete, view |
-| `EDITOR` | add, change, view |
-| `VIEWER` | view |
-| `COMMENTER` | view |
-| `EMPLOYEE` | view |
-| `LINE_MANAGER` | view |
-| `PROJECT_MANAGER` | view |
-
-Superusers (`is_superuser=True`) bypass all workspace-level checks and receive all role values
-without a database query.
+Superusers (`is_superuser=True`) are not checked. The service account receives the `SYSTEM` permissions
+only.
 
 ### ViewSet Permission Enforcement
 

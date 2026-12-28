@@ -32,6 +32,8 @@ screens are at `/admin/contract_object_management/<document-type>/`.
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing (delete: Admin); read: also Warehouse, Accounting, Project Management, Viewer.
+
 **Interfaces:** Django Admin (`/admin/contract_object_management/contract/`),
 REST API (`contracts/`)
 
@@ -125,8 +127,8 @@ sequenceDiagram
 
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
 
-- REST API: authenticated users with a `RoleInWorkspace` for the active workspace
-  can read and write. Unauthenticated requests receive `401 Unauthorized`.
+- REST API: the roles of the caller in the active workspace decide what it may read and
+  write ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)). Unauthenticated requests receive `401 Unauthorized`.
 - Django Admin: staff users (`is_staff=True`) only. Workspace filtering via
   `WorkspaceScopedModelAdmin` (base class of `OptionContract`).
 
@@ -144,6 +146,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CS-02: Create Commercial Document from Contract
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): by target document type (create): Quotation, SalesOrder: Admin, Sales; Invoice: Admin, Sales, Accounting; CreditNote, PaymentReminder: Admin, Accounting; DespatchAdvice: Admin, Sales, Warehouse; PurchaseOrder: Admin, Purchasing.
 
 **Interfaces:** Django Admin bulk action on Contract change-list
 
@@ -251,6 +255,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CS-03: Manage Commercial Documents (CRUD and Lifecycle)
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write by document type: Quotation, SalesOrder: Admin, Sales; Invoice: Admin, Sales, Accounting; CreditNote, PaymentReminder: Admin, Accounting; DespatchAdvice: Admin, Sales, Warehouse; PurchaseOrder: Admin, Purchasing (delete: Admin).
 
 **Interfaces:** Django Admin (per-document-type change screens),
 REST API (`quotations/`, `invoices/`, `sales-orders/`, `purchase-orders/`,
@@ -382,6 +388,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): read right on the source and create right on the target document type: Quotation, SalesOrder: Admin, Sales; Invoice: Admin, Sales, Accounting; CreditNote, PaymentReminder: Admin, Accounting; DespatchAdvice: Admin, Sales, Warehouse; PurchaseOrder: Admin, Purchasing.
+
 **Interfaces:** Django Admin bulk action on the source document type's change-list
 
 ### UC-CS-04 Purpose
@@ -502,6 +510,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
+
 **Interfaces:** Django Admin action on Invoice change-list
 
 ### UC-CS-05 Purpose
@@ -606,6 +616,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
+
 **Interfaces:** Django Admin two-step wizard on Invoice (action
 `register_payment_in_accounting`)
 
@@ -709,6 +721,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CS-07: Manage Commercial Document Line Items and Attachments
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): follows the right on the document.
 
 **Interfaces:** Django Admin inline (CommercialDocumentInlinePosition,
 CommercialDocumentMediaInline), REST API (`commercial-document-positions/`,
@@ -825,6 +839,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CS-08: Manage Subscriptions
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales (delete: Admin); read: also Accounting, Viewer.
 
 **Interfaces:** Django Admin at `/admin/subscriptions/subscription/`;
 Contract Admin (inline and action when subscriptions plugin is active)

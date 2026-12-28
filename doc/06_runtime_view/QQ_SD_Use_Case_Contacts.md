@@ -27,6 +27,8 @@ Django Admin screens are under `/admin/contacts/`.
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer.
+
 **Interfaces:** Django Admin (`/admin/contacts/organization/`), REST API (`organizations/`)
 
 ### UC-CON-01 Purpose
@@ -117,8 +119,8 @@ sequenceDiagram
 
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
 
-- REST API: authenticated users with a `RoleInWorkspace` for the active workspace
-  can read and write. Unauthenticated requests receive `401 Unauthorized`.
+- REST API: the roles of the caller in the active workspace decide what it may read and
+  write ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)). Unauthenticated requests receive `401 Unauthorized`.
 - Django Admin: staff users (`is_staff=True`) only. Workspace filtering via
   `WorkspaceScopedModelAdmin`.
 
@@ -137,6 +139,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CON-02: Manage Personal Contacts
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer.
 
 **Interfaces:** Django Admin (`/admin/contacts/partycontact/`), REST API (`party-contacts/`)
 
@@ -236,6 +240,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CON-03: Convert Organization to Contact and Vice Versa
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin (the conversion deletes records).
 
 **Interface:** Django Admin bulk action (Organization change-list and PartyContact change-list)
 
@@ -352,6 +358,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer; assignments are deletable by Admin, Sales, Purchasing, Accounting.
+
 **Interfaces:** Django Admin (Address, AddressAssignment, PhoneNumber, PhoneAssignment,
 PartyEmail, EmailAssignment screens), REST API (`addresses/`, `address-assignments/`,
 `phone-numbers/`, `phone-assignments/`, `party-emails/`, `email-assignments/`)
@@ -461,6 +469,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer; memberships are deletable by Admin, Sales, Purchasing, Accounting.
+
 **Interfaces:** Django Admin (`/admin/contacts/partygroup/`, PartyGroupMembership screen),
 REST API (`party-groups/`, `party-group-memberships/`)
 
@@ -474,7 +484,7 @@ membership to parties that play a specific role (e.g. only parties with the
 
 ### UC-CON-05 Preconditions
 
-- The actor is authenticated and has an Administrator role in the workspace.
+- The actor is authenticated and has a role in the workspace that may write the records (see Roles).
 - For membership assignment: the target Party exists in the workspace.
 
 ### UC-CON-05 Main Flow
@@ -556,6 +566,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer.
+
 **Interfaces:** Django Admin (`/admin/contacts/partyrole/`, OrganizationMembership screen),
 REST API (`party-roles/`, `organization-memberships/`)
 
@@ -570,7 +582,7 @@ memberships add title and position fields.
 
 - The target Party (for role assignment) or PartyContact and Organization
   (for membership) exist in the workspace.
-- The actor is authenticated and has an Administrator role in the workspace.
+- The actor is authenticated and has a role in the workspace that may write the records (see Roles).
 
 ### UC-CON-06 Main Flow
 
@@ -652,6 +664,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer.
+
 **Interfaces:** Django Admin (OrganizationRelationship screen),
 REST API (`organization-relationships/`)
 
@@ -665,7 +679,7 @@ period.
 ### UC-CON-07 Preconditions
 
 - Both the parent and child Organization records exist in the workspace.
-- The actor is authenticated and has an Administrator role in the workspace.
+- The actor is authenticated and has a role in the workspace that may write the records (see Roles).
 - The parent and child must be distinct organizations.
 
 ### UC-CON-07 Main Flow

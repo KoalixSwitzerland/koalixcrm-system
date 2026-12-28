@@ -935,7 +935,7 @@ flowchart TD
 | AdminReg | `koalixcrm/core/admin/` — Django Admin ModelAdmin registrations for core entities |
 | Views | `koalixcrm/core/views/` — Workspace switch view and timezone setter |
 | Models | `koalixcrm/core/models/` — Django ORM model classes (Workspace, tenant scoping, RBAC, lookup tables, PDF export) |
-| Access | `koalixcrm/core/access.py` — RBAC helper functions (`effective_roles`, `user_workspaces`, `permissions_for_role`) |
+| Access | `koalixcrm/core/access.py` — RBAC helper functions (`effective_roles`, `user_workspaces`) |
 | AppChks | `koalixcrm/core/app_checks.py` — `register_peer_check` system-check helper |
 | Mgrtns | `koalixcrm/core/migrations/` — Django schema migrations (0001–0007) |
 | Managers | `koalixcrm/core/managers/workspace_aware.py` — `WorkspaceAwareManager` and context-variable helpers |
@@ -1010,7 +1010,7 @@ models, and the shared lookup models used by all other apps.
 | `Workspace` | `crm_workspace` | Tenant boundary: name, color, optional `Organization` FK (the legal entity the workspace represents), `external_workspace_reference` (short prefix for human-readable IDs), `is_active` flag, optional `oidc_tenant` FK (the identity provider whose groups may hold roles here), and timestamps; not workspace-scoped itself (it is the scope) |
 | `WorkspaceScopedModel` | (abstract) | Abstract base class for all tenant-scoped models; adds a non-nullable `workspace` FK with `CASCADE` delete; sets `objects = WorkspaceAwareManager()` so all ORM queries on concrete subclasses are automatically filtered to the active workspace |
 | `WorkspaceSwitchEvent` | `crm_workspaceswitchevent` | Append-only audit table; records `user`, `from_workspace`, `to_workspace`, and `timestamp` for every workspace switch; indexed on `(user, timestamp)` |
-| `Role` | (TextChoices enum) | Enumeration of workspace-level role codes: ADMIN, EDITOR, VIEWER, COMMENTER, EMPLOYEE, LINE_MANAGER, PROJECT_MANAGER; each maps to a CRUD permission set in `access.permissions_for_role()` |
+| `Role` | (TextChoices enum) | Enumeration of workspace-level role codes: `admin`, `sales`, `purchasing`, `warehouse`, `accounting`, `product_data`, `project_manager`, `employee`, `viewer`; each app maps a role to the permissions of its models in `permission_policy.py` (`permissions_for_role()`), collected by `core/role_policy.py` |
 | `RoleInWorkspace` | `crm_roleinworkspace` | Grant table: binds a Django `auth.Group` to a `Workspace` at a given `Role`; unique on `(group, workspace, role)`; users gain access to a workspace by membership in a group that holds a role there; the group name must fit the workspace (`koalixcrm/core/group_namespace.py`) |
 | `Currency` | `crm_currency` | Lookup: ISO currency with `short_name` (3 chars), `rounding` decimal; `get_rounding()` defaults to 0.05; `round(value)` performs fixed-resolution rounding |
 | `CurrencyTransform` | `crm_currencytransform` | Lookup: conversion factor between two `Currency` records for a given `ProductType`; used by the contracts price calculation layer |
@@ -1025,7 +1025,6 @@ models, and the shared lookup models used by all other apps.
 |---|---|
 | `effective_roles(user, obj)` | Returns the set of `Role` codes the user holds on the object's workspace by joining `user.groups` against `RoleInWorkspace`; superusers receive all roles; objects without a `.workspace` attribute return an empty set |
 | `user_workspaces(user)` | Returns a queryset of active `Workspace` rows the user holds any role in via group membership; superusers see all active workspaces |
-| `permissions_for_role(role)` | Maps a `Role` value to the set of Django CRUD permission codes (`add`, `change`, `delete`, `view`) according to the CR-8/CR-9 permission matrix |
 
 **`app_checks.py` — Peer-Dependency System Check**
 
@@ -1140,12 +1139,13 @@ the request-scoped `_active_workspace` context variable (set by `WorkspaceContex
 automatically appends `filter(workspace=active)` to every queryset. This means workspace isolation
 operates at the ORM level without requiring explicit filter calls in view or service code.
 
-**RBAC grant resolution.** The `access.py` module provides three pure functions over the
+**RBAC grant resolution.** The `access.py` module provides pure functions over the
 `RoleInWorkspace` table. `user_workspaces()` is used by `WorkspaceContextMiddleware` to find a
 fallback workspace on first login and by `WorkspaceSwitchView` to authorise a switch request.
 `effective_roles()` is the entry point for per-object access decisions in the view layer.
-`permissions_for_role()` translates role codes to Django CRUD permission sets for use in DRF
-permission classes.
+Model permissions follow from the roles: `core/role_policy.py` collects the per-app policies, a projection
+writes them onto `Group.permissions`, and `WorkspaceRoleBackend` denies what the roles in the active
+workspace do not cover ([ADR-0028](../09_architecture_decisions/0028-role-permissions-per-workspace.md)).
 
 **PDF export pipeline.** Any app admin action that needs to render a PDF creates a
 `PDFExportProcess` record. The `post_save` signal in `pdf_export_signals.py` immediately
@@ -2734,7 +2734,7 @@ sensible defaults. Key groups:
 | Installed apps | `PREREQUISITE_APPS` (Django built-ins, DRF, Grappelli, Filebrowser, `django-storages`, `drf-spectacular`) + `PROJECT_APPS` (all eight koalixcrm domain apps, `koalixcrm.shared`, `koalixcrm.auth`); combined into `INSTALLED_APPS` |
 | Middleware stack | `SecurityMiddleware`, `SessionMiddleware`, `CommonMiddleware`, `CsrfViewMiddleware`, `AuthenticationMiddleware`, `MessageMiddleware`, `XFrameOptionsMiddleware`, `WorkspaceContextMiddleware`, `TimezoneMiddleware` |
 | REST Framework | `DEFAULT_AUTHENTICATION_CLASSES`: `OIDCAccessTokenAuthentication`, `CeleryWorkerM2MAuthentication`, `SessionAuthentication`; `DEFAULT_PERMISSION_CLASSES`: `IsAuthenticated` |
-| Authentication backends | `OIDCAuthenticationBackend`, Django's built-in `ModelBackend` |
+| Authentication backends | `WorkspaceRoleBackend` (first; permission decisions only), `OIDCAuthenticationBackend`, Django's built-in `ModelBackend` |
 | Routing | `ROOT_URLCONF = 'projectsettings.urls'` |
 | Static / media | `STATIC_ROOT`, `MEDIA_ROOT`, S3 media backend via `django-storages` when `AWS_STORAGE_BUCKET_NAME` is set |
 | Password validation | Django's four built-in validators |

@@ -25,6 +25,8 @@ Celery Worker and PDF Export Service have no direct involvement in this domain.
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Product Data; read: also Sales, Purchasing, Warehouse, Accounting, Project Management, Viewer.
+
 **Interface:** Django Admin at `/admin/products/producttype/`; REST API at
 `/koalixcrm_products/api/v1/<workspace_id>/products/`
 
@@ -141,6 +143,8 @@ DELETE requires `products.delete_producttype`. Django Admin restricts the
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Product Data; read: also Sales, Purchasing, Accounting, Project Management, Viewer.
+
 **Interface:** Django Admin — ProductPrice TabularInline on ProductType Change-Form
 at `/admin/products/producttype/<pk>/change/`; REST API at
 `/koalixcrm_products/api/v1/<workspace_id>/product-prices/`
@@ -253,6 +257,8 @@ REST: `products.view_productprice` (GET), `products.add_productprice` (POST),
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Product Data; read: also Sales, Purchasing, Accounting, Project Management, Viewer.
+
 **Interface:** Django Admin — CustomerGroupTransform TabularInline on ProductType
 Change-Form; REST API at
 `/koalixcrm_products/api/v1/<workspace_id>/customer-group-transforms/`
@@ -359,6 +365,8 @@ Django Admin: staff-only via the ProductType Change-Form.
 ## UC-PP-04 Manage Currencies, Taxes, and Units
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: superusers only; read: every role.
 
 **Interface:** Django Admin at `/admin/core/currency/`, `/admin/core/tax/`,
 `/admin/core/unit/`; REST API at
@@ -474,6 +482,8 @@ When accounting is installed, saving a Tax via Admin additionally requires the
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Product Data; read: also Sales, Purchasing, Warehouse, Accounting, Project Management, Viewer.
+
 **Interface:** Django Admin — UnitTransform and CurrencyTransform TabularInlines on
 ProductType Change-Form at `/admin/products/producttype/<pk>/change/`; REST API at
 `/koalixcrm_core/api/v1/<workspace_id>/unit-transforms/` and
@@ -584,6 +594,8 @@ REST: `core.view_unittransform`, `core.add_unittransform`, etc.; same pattern fo
 ## UC-PP-06 Assign Product Category (accounting integration)
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
 
 **Interface:** Django Admin — ProductCategoryAssignment StackedInline on ProductType
 Change-Form at `/admin/products/producttype/<pk>/change/`; only visible when

@@ -52,7 +52,7 @@ document to understand how to inherit tenant isolation and PDF export capabiliti
 | WorkspaceScopedModel | — | Abstract Django model base class adding the `workspace` FK and attaching `WorkspaceAwareManager` to all concrete subclasses. |
 | ContextVar | Python `contextvars.ContextVar` | A per-task (per-coroutine or per-OS-thread) variable used to hold the active workspace without using a thread-local. |
 | RBAC | Role-Based Access Control | Access-control model where permissions are attached to named roles rather than individual users. |
-| Role | — | `TextChoices` enumeration of seven named permission levels a `Group` may hold inside a workspace. |
+| Role | — | `TextChoices` enumeration of the nine roles a `Group` may hold inside a workspace. |
 | RoleInWorkspace | — | Join-table model binding a Django auth `Group` to a `Workspace` at a given `Role`. |
 | WorkspaceAwareManager | — | Custom Django `Manager` that automatically scopes querysets to the active workspace held in a `ContextVar`. |
 | PDFExportProcess | — | Persistent record tracking the full lifecycle of an asynchronous FOP-based PDF generation job. |
@@ -322,14 +322,15 @@ than scattering that logic across views.
 ### RBAC via RoleInWorkspace
 
 Permissions are granted to Django auth `Group` objects, not to individual users. Each
-`RoleInWorkspace` row binds a `Group` to a `Workspace` at one of seven `Role` values. The
+`RoleInWorkspace` row binds a `Group` to a `Workspace` at one of nine `Role` values. The
 `effective_roles(user, obj)` helper traverses the `user → groups → RoleInWorkspace` chain
-to produce the set of role codes the user holds on a given object. `permissions_for_role(role)`
-maps a role code to Django per-model action codes (`add`, `change`, `delete`, `view`).
+to produce the set of role codes the user holds on a given object. The permissions of a role are declared
+per app (`permissions_for_role()` in `permission_policy.py`), projected onto the group permissions and
+narrowed per request by `WorkspaceRoleBackend` ([ADR-0028](../../../09_architecture_decisions/0028-role-permissions-per-workspace.md)).
 
-Superusers bypass all workspace-level checks by receiving all role values without querying
-`RoleInWorkspace`. Unauthenticated users and objects without a `workspace` attribute both return
-empty sets immediately.
+Superusers are not checked against model permissions. `effective_roles()` gives them all role values
+without querying `RoleInWorkspace`. Unauthenticated users and objects without a `workspace` attribute both
+yield empty sets.
 
 See [Core Infrastructure LL — Access Control](QQ_LL_Doc_Core_Infrastructure.md) for
 function-level flow diagrams.
