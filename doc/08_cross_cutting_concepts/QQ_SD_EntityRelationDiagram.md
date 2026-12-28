@@ -31,7 +31,7 @@ inheritance produces no parent table, unlike MTI.
 | Entity | Module | Table | Key Attributes | Relationships |
 |--------|--------|-------|----------------|---------------|
 | Workspace | core | `crm_workspace` | id PK, name, is_active, external_workspace_reference | FK to Organization; root of all workspace-scoped records |
-| RoleInWorkspace | core | `crm_roleinworkspace` | id PK, role | FK to auth.Group, FK to Workspace |
+| RoleInWorkspace | core | `crm_roleinworkspace` | id PK, role | FK to auth.Group (its name must fit the workspace), FK to Workspace |
 | WorkspaceSwitchEvent | core | `crm_workspaceswitchevent` | id PK, timestamp | FK to auth.User, FK to Workspace (from/to) |
 | Currency | core | `crm_currency` | id PK, short_name, rounding | Referenced by CommercialDocument, Price, CurrencyTransform |
 | CurrencyTransform | core | `crm_currencytransform` | id PK, factor | FK to Currency (from/to), FK to Product |

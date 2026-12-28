@@ -231,8 +231,20 @@ users with a `core.ServiceAccountGrant`.
 ## User Groups
 
 User groups are standard Django `auth.Group` objects. There is no fixed set of groups
-defined in code; groups are created and named at deployment time by administrators. Their
-role in the RBAC model is to serve as the subject of `RoleInWorkspace` grants.
+defined in code; administrators create them. Their role in the RBAC model is to serve as the
+subject of `RoleInWorkspace` grants.
+
+The name of a group decides where it can hold a role (`koalixcrm/core/group_namespace.py`,
+[ADR-0025](../09_architecture_decisions/0025-federated-identity-authority-signals.md) section 3):
+
+| Name | Can hold a role in |
+|------|--------------------|
+| `koalixcrm:<workspace id>:<name>` | this workspace only |
+| `oidc:<tenant alias>:<name>` | the workspaces whose `oidc_tenant` has this alias |
+| any other name | no workspace; the group can still carry model permissions |
+
+A role with a group that does not fit is refused, and so is a later change that would break the
+fit: a new group name, another tenant on the workspace, or another alias on the tenant.
 
 A user gains workspace access by membership in one or more groups that have a
 `RoleInWorkspace` entry linking that group to the target workspace. The same user can
@@ -240,7 +252,8 @@ hold different roles in different workspaces by belonging to different groups.
 
 Groups from the OIDC provider are additively merged into Django groups on each successful
 login via `_sync_groups_from_provider()`. Existing Django group assignments are never removed
-by the OIDC sync.
+by the OIDC sync. They are named `oidc:<tenant alias>:<claim value>`, and only for an issuer that is
+registered as `core.OidcTenant`.
 
 ## Roles
 
