@@ -394,6 +394,8 @@ for the full authorization model.
 - Workspace deactivation is a soft-delete: the row remains and all FK references
   from business objects are preserved, but `is_active=False` removes the workspace
   from all active UI paths.
+- A workspace that holds data is deactivated; the system deletes only a workspace without
+  data ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 
 ---
 

@@ -73,6 +73,8 @@ classDiagram
             +DateField date_added
             +DateField last_modified
             +ForeignKey organization
+            +ForeignKey oidc_tenant
+            +clean()
             +__str__() str
         }
     }
@@ -80,8 +82,12 @@ classDiagram
     class Organization:::external {
         <<external: contacts>>
     }
+    class OidcTenant:::external {
+        <<external: core.models>>
+    }
 
     Workspace --> Organization : organization (SET_NULL)
+    Workspace --> OidcTenant : oidc_tenant (PROTECT)
 ```
 
 #### Description
@@ -107,6 +113,9 @@ queries that filter for active workspaces are expected to be frequent. The
 The optional `organization` FK links the workspace to a legal entity in the
 `contacts` application. It uses `SET_NULL` on delete, so removing an organization
 does not cascade-delete workspaces.
+
+The optional `oidc_tenant` FK names the identity provider whose groups may hold roles in the
+workspace. `clean()` refuses another tenant while groups of the current one hold roles there.
 
 #### `__str__`
 
@@ -264,6 +273,8 @@ classDiagram
             +ForeignKey group
             +ForeignKey workspace
             +CharField role
+            +validate_group_name()
+            +clean()
             +__str__() str
         }
     }
@@ -292,6 +303,9 @@ The `group` FK carries `db_index=True` explicitly, in addition to the implicit
 index that Django creates for FK columns, signalling that lookups by group are a
 common access pattern. Both FK columns use `CASCADE` deletion semantics: removing
 a group or a workspace removes all associated role grants.
+
+The name of the group must fit the workspace. `validate_group_name()` applies the rule of
+`koalixcrm/core/group_namespace.py`; `clean()`, a `pre_save` receiver and `bulk_create()` call it.
 
 The three-column `unique_together` constraint on `(group, workspace, role)`
 prevents duplicate grants of the same role to the same group in the same

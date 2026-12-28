@@ -1007,11 +1007,11 @@ models, and the shared lookup models used by all other apps.
 
 | Class | DB Table | Responsibility |
 |---|---|---|
-| `Workspace` | `crm_workspace` | Tenant boundary: name, color, optional `Organization` FK (the legal entity the workspace represents), `external_workspace_reference` (short prefix for human-readable IDs), `is_active` flag, and timestamps; not workspace-scoped itself (it is the scope) |
+| `Workspace` | `crm_workspace` | Tenant boundary: name, color, optional `Organization` FK (the legal entity the workspace represents), `external_workspace_reference` (short prefix for human-readable IDs), `is_active` flag, optional `oidc_tenant` FK (the identity provider whose groups may hold roles here), and timestamps; not workspace-scoped itself (it is the scope) |
 | `WorkspaceScopedModel` | (abstract) | Abstract base class for all tenant-scoped models; adds a non-nullable `workspace` FK with `CASCADE` delete; sets `objects = WorkspaceAwareManager()` so all ORM queries on concrete subclasses are automatically filtered to the active workspace |
 | `WorkspaceSwitchEvent` | `crm_workspaceswitchevent` | Append-only audit table; records `user`, `from_workspace`, `to_workspace`, and `timestamp` for every workspace switch; indexed on `(user, timestamp)` |
 | `Role` | (TextChoices enum) | Enumeration of workspace-level role codes: ADMIN, EDITOR, VIEWER, COMMENTER, EMPLOYEE, LINE_MANAGER, PROJECT_MANAGER; each maps to a CRUD permission set in `access.permissions_for_role()` |
-| `RoleInWorkspace` | `crm_roleinworkspace` | Grant table: binds a Django `auth.Group` to a `Workspace` at a given `Role`; unique on `(group, workspace, role)`; users gain access to a workspace by membership in a group that holds a role there |
+| `RoleInWorkspace` | `crm_roleinworkspace` | Grant table: binds a Django `auth.Group` to a `Workspace` at a given `Role`; unique on `(group, workspace, role)`; users gain access to a workspace by membership in a group that holds a role there; the group name must fit the workspace (`koalixcrm/core/group_namespace.py`) |
 | `Currency` | `crm_currency` | Lookup: ISO currency with `short_name` (3 chars), `rounding` decimal; `get_rounding()` defaults to 0.05; `round(value)` performs fixed-resolution rounding |
 | `CurrencyTransform` | `crm_currencytransform` | Lookup: conversion factor between two `Currency` records for a given `ProductType`; used by the contracts price calculation layer |
 | `Tax` | `crm_tax` | Lookup: named tax rate (`tax_rate` as decimal percentage); `clean()` validates that a `TaxAccountAssignment` with both activa and passiva accounts exists when the `accounting` app is installed |

@@ -76,6 +76,17 @@ The registry lives in code (`koalixcrm.shared.governance`) rather than in prose,
 that every products/stock model is classified as exactly one of the two. A newly added model
 therefore cannot default into the permissive class by being forgotten.
 
+**Superusers write shared master data.** Units, taxes, currencies, classifications and
+classification nodes, movement reason codes and `GLOBAL`-scope attribute definitions and groups
+apply to all workspaces at once. Only superusers create, change and delete them, over REST and in
+the Django admin (`SHARED_MASTER_DATA` in `koalixcrm.shared.governance`). This rule takes
+precedence over the model permissions of both groups:
+
+| Group | Effective write access |
+|-------|------------------------|
+| `catalog-schema-authors` | Schema models of a workspace, including `WORKSPACE`-scope attribute definitions and groups; no shared master data |
+| `catalog-data-editors` | Instance models; no shared master data, so no movement reason codes |
+
 ### 3. Completeness is checked at state transitions, not at entry
 
 A global `is_required` flag on `AttributeDefinition` forces one answer to several different
@@ -95,17 +106,15 @@ about it, which is the point where it will not be routed around.
   `source_mapping` on `ProductAttributeValueBase` are already this instinct (ADR-0018
   §Quellpriorität). The schema-migration facility that would complete it is not decided here.
 - **The role plumbing is currently decorative.** `core.access.permissions_for_role()` and
-  `effective_roles()` are consumed by nothing outside their own tests. Real enforcement today is
-  Django's per-model permissions via `ModelPermissionsWithListView` (`DjangoModelPermissions`),
-  plus `user_workspaces()` for workspace visibility. Decision 2 is therefore expressed in Django
+  `effective_roles()` are consumed by nothing outside their own tests. Enforcement consists of the
+  role check on the URL workspace, which admits any role (`roles_in_workspace()`), and Django's
+  per-model permissions via `ModelPermissionsWithListView` (`DjangoModelPermissions`). No
+  production path derives a permission from the role value. Decision 2 is therefore expressed in Django
   model permissions, which are wired, rather than by extending the `Role` enum, which is not.
   Anyone reading `permissions_for_role` as an enforcement point is reading it wrong.
-- **`AttributeDefinition` deletion is currently destructive.**
-  `ProductAttributeValueBase.attribute_definition` is `on_delete=CASCADE`, so deleting one
-  definition removes every value recorded against it across the workspace, with no warning and no
-  undo — and it is now reachable in two clicks from the Grappelli dashboard. This ADR does not fix
-  it; it is recorded here because it is the single largest unguarded blast radius in the area the
-  ADR governs.
+- **A definition in use is not deletable.** The system refuses to delete an `AttributeDefinition`
+  that has attribute values or `AttributeSet` defaults; the deletion does not cascade
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **`data_type` has no immutability guard.** Changing it without moving the value rows makes the
   ADR-0004 cascade read a different, empty typed table: the values still exist and become
   invisible. Also not fixed here, also recorded.

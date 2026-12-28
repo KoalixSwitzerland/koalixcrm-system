@@ -114,8 +114,10 @@ sequenceDiagram
   The task change-list is filterable by project.
 - **Update:** `PUT`/`PATCH` on the REST endpoint or via the Admin Change Form.
   The workspace stamp is immutable after creation.
-- **Delete:** `DELETE` on the REST endpoint or Admin delete action. Cascades to
-  linked tasks, reporting periods, agreements, estimations, and generic links.
+- **Delete:** `DELETE` on the REST endpoint or Admin delete action. The system refuses
+  the deletion while recorded work, agreements or other protected records depend on the
+  project's tasks or reporting periods
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Reference data maintenance:** Project status, task status, project link types,
   task link types, and generic link records are managed through their respective
   viewsets (`project-status/`, `task-status/`, `project-link-types/`,

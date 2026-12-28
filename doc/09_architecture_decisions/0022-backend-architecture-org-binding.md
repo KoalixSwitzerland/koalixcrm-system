@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-05
-- **Updated:** 2026-10-25 (binding of ORG-BE-ADR-0015)
+- **Updated:** 2026-12-28 (isolation and authorization layer status, group namespace)
 
 ## Context
 
@@ -17,7 +17,7 @@ internal ADRs.
 
 ## Decision
 
-KoalixCRM follows the org backend ADRs (0001–0013) as-written, and binds ORG-BE-ADR-0015 (dependency vulnerability gate, org status *proposed*) with the terms below. The abstract terms in those ADRs
+KoalixCRM follows the org backend ADRs (0001–0013) as-written, and binds sections 8 and 9 of ORG-BE-ADR-0014 (group origins and containment of role grants) and ORG-BE-ADR-0015 (dependency vulnerability gate, org status *proposed*) with the terms below. The abstract terms in those ADRs
 bind to the following KoalixCRM concretes:
 
 | Abstract term (org ADR) | KoalixCRM concrete |
@@ -31,9 +31,12 @@ bind to the following KoalixCRM concretes:
 | legacy test path(s) | `tests/legacy_crm/` — holds `test_version_increase.py` only (a package-version meta-test asserting `koalixcrm.version.KOALIXCRM_VERSION` bumped; no single app owner). Root cross-cutting tiers `tests/e2e/`, `tests/integration/`, and `tests/test_fork_isolation.py` are ADR-0012 tiers, not legacy. |
 | pytest import mode | `prepend` (pytest default) — every `{app}/tests/` and `{app}/tests/factories/` is a Python package (`__init__.py`), so module names stay unique and no `--import-mode=importlib` is needed |
 | the group–role–workspace grant model | `koalixcrm.core.models.access.RoleInWorkspace` (`group`, `workspace`, `role`) |
-| the canonical access module | `koalixcrm/core/access.py` — currently `effective_roles()`, `user_workspaces()`, `permissions_for_role()` only; `roles_in_workspace()` and the unrestricted-actor predicate are **not yet implemented** (see layer status below) |
+| the group namespace prefixes (org ADR-0014 §8) | internal `koalixcrm:<workspaceId>:<name>`, external `oidc:<tenantAlias>:<name>`. No reserved prefix for the service-account group: every other name is refused for a role |
+| the group-namespace module (org ADR-0014 §9) | `koalixcrm/core/group_namespace.py` |
+| the issuer-to-tenant registry (org ADR-0014 §9) | `core.OidcTenant`, bound by `Workspace.oidc_tenant` |
+| the canonical access module | `koalixcrm/core/access.py` — `roles_in_workspace()`, `is_unrestricted_actor()` (unrestricted-actor predicate), `effective_roles()`, `user_workspaces()`, `permissions_for_role()` |
 | the per-app role-policy module | not yet implemented — target `koalixcrm/{app}/permission_policy.py` |
-| the service-account group setting | not yet implemented — M2M clients are auto-provisioned by username in `koalixcrm/auth/m2m_authentication.py` |
+| the service-account group setting | `settings.M2M_MICROSERVICE_GROUP_NAME`, for model permissions only; the service-account signal is `core.ServiceAccountGrant` (ADR-0025) |
 | the product's architect role | `dev-kxcrm-architect` |
 | the product's Python QA role | `dev-kxcrm-python-qa-engineer` |
 | the QA import-boundary gate | greps `koalixcrm_microservices/*` and `*_api_py/*` for forbidden Django imports |
@@ -50,21 +53,21 @@ bind to the following KoalixCRM concretes:
 
 ## Isolation & authorization layer status (org ADR-0008 / ADR-0013)
 
-Org ADR-0013 requires this status to be recorded rather than assumed. **Line 3 / layer 0 is not a
-maturity gap but a compliance gap:** ADR-0008 has required authorization of the URL `workspace_id`
-since it was accepted, and KoalixCRM mounts every app under that segment without checking it.
+Org ADR-0013 requires this status to be recorded rather than assumed.
 
 | Layer | Status | Concrete / tracking |
 |-------|--------|---------------------|
 | ADR-0008 line 1 — scoped model | in force | `WorkspaceScopedModel` + `koalixcrm/core/managers/workspace_aware.py` |
 | ADR-0008 line 2 — crypto binding | not applicable yet | no tenant-scoped credential store in this product |
-| ADR-0008 line 3 — URL authorization (ADR-0013 layer 0) | **not in force — compliance gap** | [koalixcrm#428](https://github.com/KoalixSwitzerland/koalixcrm/issues/428). Scoping comes from the session via `WorkspaceContextMiddleware`; the `<workspace_id>` path segment is unauthorized. |
+| ADR-0008 line 3 — URL authorization (ADR-0013 layer 0) | in force | `koalixcrm/shared/permissions.py::WorkspaceMembershipPermission`, installed for every DRF view by `koalixcrm/core/apps.py`; a caller holds a role in the `<workspace_id>` of the URL or receives 403 (REQ-0028) |
 | ADR-0008 line 4 — RLS | planned | no Postgres RLS policies |
 | ADR-0008 line 5 — connection-bound outbound calls | planned | |
-| ADR-0013 layer 1 — model permissions | in force | `koalixcrm/shared/permissions.py::ModelPermissionsWithListView`; three `stock` views declare `IsAuthenticated` only (in scope of #428) |
-| ADR-0013 layer 2 — workspace-scoped role narrowing | not in force | [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429) — needs layer 0 (#428) and the policy projection first |
-| ADR-0013 — role-policy projection | not in force | [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429). `Group.permissions` is maintained by hand. `koalixcrm/core/access.py::permissions_for_role()` is a hardcoded role→verb map referenced **only from tests** — no production path consults a role. |
-| ADR-0008 / ADR-0013 negative-test gate | not in force | no test proves a crossed-workspace read/write is rejected (#428, #429) |
+| ADR-0013 layer 1 — model permissions | in force | `koalixcrm/shared/permissions.py::ModelPermissionsWithListView`, and `ReadModelPermissions` for read-only lookups via POST |
+| ADR-0013 layer 2 — workspace-scoped role narrowing | not in force | [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429) — needs the policy projection first |
+| ADR-0013 — role-policy projection | not in force | [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429). `Group.permissions` is not derived from roles. `koalixcrm/core/access.py::permissions_for_role()` is a hardcoded role→verb map referenced **only from tests** — no production path derives a permission from the role value. |
+| ADR-0014 §9 — containment of role grants | in force | `koalixcrm/core/group_namespace.py`, ADR-0025 section 3, REQ-0028 AC-15; tests in `koalixcrm/core/tests/test_group_namespace.py` |
+| ADR-0014 §10 — projection as the only writer of an external group's permissions | not in force | needs the role-policy projection, [koalixcrm#429](https://github.com/KoalixSwitzerland/koalixcrm/issues/429) |
+| ADR-0008 / ADR-0013 negative-test gate | in force for tenant isolation; not in force for layer 2 | `koalixcrm/shared/tests/test_workspace_url_authorization.py`, `test_foreign_key_isolation_api.py`; role narrowing tests belong to #429 |
 
 ### Dependency vulnerability gate status (ORG-BE-ADR-0015)
 

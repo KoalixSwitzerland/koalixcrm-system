@@ -90,7 +90,9 @@ sequenceDiagram
 - **Delete:** `DELETE /organizations/{id}/` or Admin delete action.
   Django cascades to child rows (PartyRole, AddressAssignment, PhoneAssignment,
   EmailAssignment, OrganizationMembership, OrganizationRelationship)
-  before removing the `crm_organization` and `crm_party` rows.
+  before removing the `crm_organization` and `crm_party` rows. The system refuses the
+  deletion while documents, contracts, stock records or supply links refer to the party
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Superuser without active workspace:** `WorkspaceScopedViewSetMixin` returns the
   unfiltered queryset; `perform_create` falls back to or creates the Default
   Workspace.
@@ -196,7 +198,8 @@ sequenceDiagram
   minimisation obligations outside the system.
 - **Delete:** Django cascades to child rows. Because `crm_partycontact` rows may
   be referenced by `OrganizationMembership.contact`, those membership rows are
-  cascade-deleted first.
+  cascade-deleted first. The delete protection of
+  [REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md) applies to the party.
 
 ### UC-CON-02 Postconditions
 
@@ -448,8 +451,9 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 - The two-step create (value record, then assignment) allows address reuse across
   parties without duplicating the value row — relevant for shared office buildings
   or mailing addresses.
-- Deleting a value record cascades to all its assignments through the Django
-  `on_delete=CASCADE` on the assignment FKs.
+- Deleting a value record removes its party assignments. The system refuses the deletion
+  while a commercial document or a contract uses the value record
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 
 ---
 

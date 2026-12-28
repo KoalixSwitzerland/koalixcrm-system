@@ -98,8 +98,10 @@ sequenceDiagram
   ContractEmailAddress, InlineQuotation, InlineInvoice, InlineCreditNote.
 - **Update:** `PUT`/`PATCH` on `contracts/{id}/` or Admin Change Form save.
   The workspace stamp is immutable after creation.
-- **Delete:** `DELETE /contracts/{id}/` or Admin delete action. Django cascades
-  to all linked commercial documents and address assignments.
+- **Delete:** `DELETE /contracts/{id}/` or Admin delete action. The system refuses the
+  deletion while commercial documents or subscriptions refer to the contract
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)); its own address
+  assignments are deleted with it.
 - **Superuser without active workspace:** `WorkspaceScopedViewSetMixin` returns
   the unfiltered queryset; `perform_create` falls back to or creates the Default
   Workspace.
@@ -317,7 +319,9 @@ sequenceDiagram
   response.
 - **Delete:** `DELETE` on the REST endpoint or Admin delete action removes the
   document-type row and the shared `contracts_commercialdocument` row via MTI
-  cascade. Positions and media are cascade-deleted.
+  cascade. Positions and media are cascade-deleted. The system refuses the deletion
+  while a derived document or a booking refers to the document
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Quotation-specific fields:** `valid_until` (date), `status` (choice field).
 - **Invoice-specific fields:** `payable_until` (date), `status` (choice field),
   `payment_bank_reference` (text).
