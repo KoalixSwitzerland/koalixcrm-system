@@ -222,7 +222,8 @@ flowchart LR
     Positionen, Belegrabatt und Rundung in einer Funktion ohne Schreibzugriff. Die Preisberechnung ermittelt
     damit die Totale, die Buchungsprüfung vergleicht sie mit den gespeicherten. Die Prüfung rechnet das Netto
     aus Einzelpreis, Menge und Rabatt nach und nimmt die Steuer je Position, wie sie gespeichert ist; der
-    aktuelle Steuersatz bestimmt nur das Steuerkonto.
+    aktuelle Steuersatz bestimmt nur das Steuerkonto. Abweichungen bis zu einem Rundungsschritt der Währung
+    zuzüglich eines halben Rappens je Positionssteuer und je Einheit eines Produktpreises gelten als Rundung.
 29. **Ablauf einer Buchung.** Alles in einer Transaktion; jeder Verstoss bricht sie ab.
 
     ```mermaid
