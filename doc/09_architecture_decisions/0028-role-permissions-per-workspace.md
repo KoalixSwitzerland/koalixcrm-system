@@ -78,8 +78,7 @@ flowchart TD
    eigenen Modelle, als Tabelle Entität × Rolle mit den Stufen aus REQ-0053.
 2. **Eine Schnittstelle.** Das Modul bietet `permissions_for_role(role) -> set[codename]` ohne App-Label.
    `core/role_policy.py` sammelt die Module der installierten koalixcrm-Apps und setzt das Label davor.
-3. **Keine Blanko-Grundlage.** Eine Rolle hat ausschliesslich, was eine Zeile ihr gibt. Die Policy der App
-   `accounting` gibt keiner wählbaren Rolle etwas, weil ihre Modelle keinem Workspace gehören.
+3. **Keine Blanko-Grundlage.** Eine Rolle hat ausschliesslich, was eine Zeile ihr gibt.
 4. **Jedes Modell eine Zeile.** Ein Systemcheck meldet jedes eigene Modell in keiner oder mehr als einer Zeile,
    jeden unbekannten Modellnamen und jede App ohne Policy. Zeilen ohne Rechte sind eigene Zeilen.
 5. **SYSTEM ist keine Rolle.** `SYSTEM` ist eine Konstante in `core/role_policy.py`, kein Wert von `Role`.

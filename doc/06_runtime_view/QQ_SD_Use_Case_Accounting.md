@@ -138,6 +138,7 @@ A product category names the profit account (type `E`) and the loss account (typ
 **Actor:** Accounting user
 
 **Interfaces:** Django Admin (`/admin/accounting/taxaccountassignment/`), inline on the tax change form
+(editable only for a user who may change the shared tax rate)
 
 Each workspace names, for each shared tax rate, an asset account and a liability account. Sales documents book the
 tax to the liability account ([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md)).
@@ -235,7 +236,9 @@ flowchart TD
 - **Already booked:** The system rejects the invoice.
 - **Position without product:** The system rejects the whole invoice and names the positions. The user assigns a
   product to each of them and runs the action again.
-- **Stored totals outdated:** The system rejects the invoice; the user saves it again to recalculate.
+- **Totals do not match the positions:** The system rejects the invoice; the user recalculates and checks it before
+  booking it.
+- **Tax rate changed since the calculation:** The system books the stored amounts, as printed on the invoice.
 - **Cancellation:** The user creates a credit note over all positions and books it (UC-ACC-10). A change of the
   invoice status books nothing.
 

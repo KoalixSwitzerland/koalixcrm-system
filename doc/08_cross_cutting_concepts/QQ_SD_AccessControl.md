@@ -393,7 +393,7 @@ The `accounting` domain is workspace-scoped as well
 | UC-CS-* Contracts and Sales (CRUD) | A role in the active workspace that covers the permission | `view` (GET), `add` (POST), `change` (PUT/PATCH), `delete` (DELETE) | Same pattern as Contacts; all models are `WorkspaceScopedModel` instances |
 | UC-PP-* Products and Pricing (CRUD) | A role in the active workspace that covers the permission | `view`/`add`/`change`/`delete` per HTTP method via `ModelPermissionsWithListView` | Same scoping pattern |
 | UC-REP-* Reporting and Export (CRUD) | A role in the active workspace that covers the permission | `view`/`add`/`change`/`delete` per HTTP method | Same scoping pattern; `TaskInlineAdminView` is read-only (no add/delete) |
-| UC-ACC-* Accounting (CRUD) | Django Admin: `is_staff=True`; REST API: role in URL workspace | `view`/`add`/`change`/`delete` | Accounting models are global (not workspace-scoped); no role covers an accounting model, so only superusers and, for report data, the service account reach them |
+| UC-ACC-* Accounting (CRUD) | Django Admin: `is_staff=True`; REST API: role in URL workspace | `view`/`add`/`change`/`delete` | Accounting models are workspace-scoped; roles Admin and Accounting cover them (REQ-0053, row «Buchhaltung»); the service account reads report data |
 | UC-UEX-* User Extensions (Admin) | Django Admin: `is_staff=True`, role `admin` | Standard model permissions | No REST write endpoints exist; all mutations are Admin-only; `WorkspaceScopedModelAdmin` scopes change-lists to active workspace |
 
 ## Access Control on Interfaces

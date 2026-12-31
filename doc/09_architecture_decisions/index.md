@@ -81,6 +81,7 @@ phase of KoalixCRM (planning, product catalog, stock management, and related bus
 - [ADR-0025: Autoritätssignale bei föderierter Identität — Namensraum per Konstruktion, Grant statt Gruppenname](0025-federated-identity-authority-signals.md)
 - [ADR-0026: Gesichertes Upgrade von 1.14.x — Schutzschicht in `sync_split_migrations`, Snapshot je Datenbanksystem, CI mit zwei Code-Generationen](0026-safeguarded-upgrade-from-1-14.md)
 - [ADR-0028: Rechte pro Rolle — Policy je App, Projektion auf Gruppen, Einschränkung pro Workspace](0028-role-permissions-per-workspace.md)
+- [ADR-0029: Buchhaltung je Workspace — Workspace-Bindung, Belegbezug, Buchungslogik, Sperre gebuchter Belege](0029-accounting-per-workspace-and-document-booking.md)
 - [Architektur-Übersicht KoalixCRM](architecture_overview.md)
 
 ## Further decisions
