@@ -595,7 +595,7 @@ REST: `core.view_unittransform`, `core.add_unittransform`, etc.; same pattern fo
 
 **Actor:** Administrator
 
-**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): superusers only as long as the accounting models have no workspace; Admin and Accounting with the workspace binding.
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin and Accounting. The inline offers only categories of the workspace of the product ([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md)).
 
 **Interface:** Django Admin — ProductCategoryAssignment StackedInline on ProductType
 Change-Form at `/admin/products/producttype/<pk>/change/`; only visible when

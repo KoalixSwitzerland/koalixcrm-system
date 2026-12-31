@@ -184,6 +184,10 @@ Die folgenden funktionalen Anforderungen beschreiben die System-Design-Phase von
 - [REQ-0035: Das System führt bei Release, Rebuild, Snapshot und Deployment kein eigenes Schwachstellen-Gate aus](requirements/REQ-0035.md)
 - [REQ-0036: Der Branch `develop` ist der Standard-Branch des Repositories `koalixcrm`](requirements/REQ-0036.md)
 - [REQ-0037: Das System erhält Sicherheitsupdates als Dependabot-Pull-Requests gegen den Standard-Branch](requirements/REQ-0037.md)
+- [REQ-0055: Das System führt die Buchhaltung je Workspace getrennt](requirements/REQ-0055.md)
+- [REQ-0056: Das System bucht Rechnungen und Gutschriften mit Nettobetrag und Steuer in Höhe des Belegtotals](requirements/REQ-0056.md)
+- [REQ-0057: Das System schützt Buchungen mit Belegbezug und bucht Zahlungen und Rückerstattungen](requirements/REQ-0057.md)
+- [REQ-0058: Der Vorlagensatz führt eine eigene Vorlage für Gutschriften](requirements/REQ-0058.md)
 
 ---
 

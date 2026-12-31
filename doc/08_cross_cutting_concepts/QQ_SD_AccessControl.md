@@ -365,10 +365,8 @@ flowchart TD
 Models that are workspace-scoped (inherit `WorkspaceScopedModel`) span all business domains:
 Contacts, Products, Contracts, Reporting, User Extensions, and Core (e.g. `PDFExportProcess`).
 
-The `accounting` domain is **not workspace-scoped**: `Account`, `AccountingPeriod`, and
-`Booking` are global records shared across all workspaces. The REST API for accounting
-carries a `<workspace_id>` path segment for routing consistency, but that segment does not
-filter the returned data.
+The `accounting` domain is workspace-scoped as well
+([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md)).
 
 ### Separation Rules
 
