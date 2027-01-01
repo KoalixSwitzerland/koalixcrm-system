@@ -67,7 +67,7 @@ extend the `koalixcrm.core` package.
 
 ### Access Control (`access.py`)
 
-The access module exposes three pure functions that implement the workspace-level
+The access module exposes pure functions that implement the workspace-level
 RBAC substrate defined in CR-8 §8.5. All imports of ORM models are deferred to
 function body scope to avoid circular-import problems at module load time.
 
@@ -79,7 +79,6 @@ classDiagram
         class access {
             +effective_roles(user, obj) set[str]
             +user_workspaces(user) QuerySet
-            +permissions_for_role(role) set[str]
         }
     }
 
@@ -87,12 +86,14 @@ classDiagram
         <<external: core.models.access>>
         +values
         +ADMIN
-        +EDITOR
-        +VIEWER
-        +COMMENTER
-        +EMPLOYEE
-        +LINE_MANAGER
+        +SALES
+        +PURCHASING
+        +WAREHOUSE
+        +ACCOUNTING
+        +PRODUCT_DATA
         +PROJECT_MANAGER
+        +EMPLOYEE
+        +VIEWER
     }
 
     class RoleInWorkspace:::external {
@@ -159,15 +160,12 @@ switcher, the workspace-switch view authorisation check, and
 - Unauthenticated or `None` users receive `Workspace.objects.none()`.
 - Superusers receive all active workspaces without further filtering.
 
-#### `permissions_for_role(role)`
+#### Permissions of a role
 
-Signature: `permissions_for_role(role: str) -> set[str]`
-
-Maps a `Role` value string to a subset of the Django per-model action codes
-`{'add', 'change', 'delete', 'view'}`. The mapping implements the policy from
-CR §9.8 — for example `ADMIN` receives all four actions while `VIEWER`,
-`COMMENTER`, and `EMPLOYEE` receive only `view`. An unrecognised role value returns
-an empty set.
+The permissions of a role are not part of `access.py`: each app declares them for its own models in
+`permission_policy.py` (`permissions_for_role(role) -> set[codename]`), and `core/role_policy.py` collects
+the modules. `WorkspaceRoleBackend` (`core/auth_backends.py`) and the projection onto `Group.permissions`
+use this collection ([ADR-0028](../../../09_architecture_decisions/0028-role-permissions-per-workspace.md)).
 
 ---
 

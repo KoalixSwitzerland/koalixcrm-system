@@ -27,6 +27,8 @@ Django Admin screens are under `/admin/contacts/`.
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer.
+
 **Interfaces:** Django Admin (`/admin/contacts/organization/`), REST API (`organizations/`)
 
 ### UC-CON-01 Purpose
@@ -90,7 +92,9 @@ sequenceDiagram
 - **Delete:** `DELETE /organizations/{id}/` or Admin delete action.
   Django cascades to child rows (PartyRole, AddressAssignment, PhoneAssignment,
   EmailAssignment, OrganizationMembership, OrganizationRelationship)
-  before removing the `crm_organization` and `crm_party` rows.
+  before removing the `crm_organization` and `crm_party` rows. The system refuses the
+  deletion while documents, contracts, stock records or supply links refer to the party
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Superuser without active workspace:** `WorkspaceScopedViewSetMixin` returns the
   unfiltered queryset; `perform_create` falls back to or creates the Default
   Workspace.
@@ -115,8 +119,8 @@ sequenceDiagram
 
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
 
-- REST API: authenticated users with a `RoleInWorkspace` for the active workspace
-  can read and write. Unauthenticated requests receive `401 Unauthorized`.
+- REST API: the roles of the caller in the active workspace decide what it may read and
+  write ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)). Unauthenticated requests receive `401 Unauthorized`.
 - Django Admin: staff users (`is_staff=True`) only. Workspace filtering via
   `WorkspaceScopedModelAdmin`.
 
@@ -135,6 +139,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CON-02: Manage Personal Contacts
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer.
 
 **Interfaces:** Django Admin (`/admin/contacts/partycontact/`), REST API (`party-contacts/`)
 
@@ -196,7 +202,8 @@ sequenceDiagram
   minimisation obligations outside the system.
 - **Delete:** Django cascades to child rows. Because `crm_partycontact` rows may
   be referenced by `OrganizationMembership.contact`, those membership rows are
-  cascade-deleted first.
+  cascade-deleted first. The delete protection of
+  [REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md) applies to the party.
 
 ### UC-CON-02 Postconditions
 
@@ -233,6 +240,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CON-03: Convert Organization to Contact and Vice Versa
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin (the conversion deletes records).
 
 **Interface:** Django Admin bulk action (Organization change-list and PartyContact change-list)
 
@@ -349,6 +358,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer; assignments are deletable by Admin, Sales, Purchasing, Accounting.
+
 **Interfaces:** Django Admin (Address, AddressAssignment, PhoneNumber, PhoneAssignment,
 PartyEmail, EmailAssignment screens), REST API (`addresses/`, `address-assignments/`,
 `phone-numbers/`, `phone-assignments/`, `party-emails/`, `email-assignments/`)
@@ -448,14 +459,17 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 - The two-step create (value record, then assignment) allows address reuse across
   parties without duplicating the value row — relevant for shared office buildings
   or mailing addresses.
-- Deleting a value record cascades to all its assignments through the Django
-  `on_delete=CASCADE` on the assignment FKs.
+- Deleting a value record removes its party assignments. The system refuses the deletion
+  while a commercial document or a contract uses the value record
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 
 ---
 
 ## UC-CON-05: Manage Party Groups
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer; memberships are deletable by Admin, Sales, Purchasing, Accounting.
 
 **Interfaces:** Django Admin (`/admin/contacts/partygroup/`, PartyGroupMembership screen),
 REST API (`party-groups/`, `party-group-memberships/`)
@@ -470,7 +484,7 @@ membership to parties that play a specific role (e.g. only parties with the
 
 ### UC-CON-05 Preconditions
 
-- The actor is authenticated and has an Administrator role in the workspace.
+- The actor is authenticated and has a role in the workspace that may write the records (see Roles).
 - For membership assignment: the target Party exists in the workspace.
 
 ### UC-CON-05 Main Flow
@@ -552,6 +566,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer.
+
 **Interfaces:** Django Admin (`/admin/contacts/partyrole/`, OrganizationMembership screen),
 REST API (`party-roles/`, `organization-memberships/`)
 
@@ -566,7 +582,7 @@ memberships add title and position fields.
 
 - The target Party (for role assignment) or PartyContact and Organization
   (for membership) exist in the workspace.
-- The actor is authenticated and has an Administrator role in the workspace.
+- The actor is authenticated and has a role in the workspace that may write the records (see Roles).
 
 ### UC-CON-06 Main Flow
 
@@ -648,6 +664,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing, Accounting (delete: Admin); read: also Warehouse, Product Data, Project Management, Viewer.
+
 **Interfaces:** Django Admin (OrganizationRelationship screen),
 REST API (`organization-relationships/`)
 
@@ -661,7 +679,7 @@ period.
 ### UC-CON-07 Preconditions
 
 - Both the parent and child Organization records exist in the workspace.
-- The actor is authenticated and has an Administrator role in the workspace.
+- The actor is authenticated and has a role in the workspace that may write the records (see Roles).
 - The parent and child must be distinct organizations.
 
 ### UC-CON-07 Main Flow

@@ -32,6 +32,8 @@ screens are at `/admin/contract_object_management/<document-type>/`.
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales, Purchasing (delete: Admin); read: also Warehouse, Accounting, Project Management, Viewer.
+
 **Interfaces:** Django Admin (`/admin/contract_object_management/contract/`),
 REST API (`contracts/`)
 
@@ -98,8 +100,10 @@ sequenceDiagram
   ContractEmailAddress, InlineQuotation, InlineInvoice, InlineCreditNote.
 - **Update:** `PUT`/`PATCH` on `contracts/{id}/` or Admin Change Form save.
   The workspace stamp is immutable after creation.
-- **Delete:** `DELETE /contracts/{id}/` or Admin delete action. Django cascades
-  to all linked commercial documents and address assignments.
+- **Delete:** `DELETE /contracts/{id}/` or Admin delete action. The system refuses the
+  deletion while commercial documents or subscriptions refer to the contract
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)); its own address
+  assignments are deleted with it.
 - **Superuser without active workspace:** `WorkspaceScopedViewSetMixin` returns
   the unfiltered queryset; `perform_create` falls back to or creates the Default
   Workspace.
@@ -123,8 +127,8 @@ sequenceDiagram
 
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
 
-- REST API: authenticated users with a `RoleInWorkspace` for the active workspace
-  can read and write. Unauthenticated requests receive `401 Unauthorized`.
+- REST API: the roles of the caller in the active workspace decide what it may read and
+  write ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)). Unauthenticated requests receive `401 Unauthorized`.
 - Django Admin: staff users (`is_staff=True`) only. Workspace filtering via
   `WorkspaceScopedModelAdmin` (base class of `OptionContract`).
 
@@ -142,6 +146,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CS-02: Create Commercial Document from Contract
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): by target document type (create): Quotation, SalesOrder: Admin, Sales; Invoice: Admin, Sales, Accounting; CreditNote, PaymentReminder: Admin, Accounting; DespatchAdvice: Admin, Sales, Warehouse; PurchaseOrder: Admin, Purchasing.
 
 **Interfaces:** Django Admin bulk action on Contract change-list
 
@@ -250,6 +256,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write by document type: Quotation, SalesOrder: Admin, Sales; Invoice: Admin, Sales, Accounting; CreditNote, PaymentReminder: Admin, Accounting; DespatchAdvice: Admin, Sales, Warehouse; PurchaseOrder: Admin, Purchasing (delete: Admin).
+
 **Interfaces:** Django Admin (per-document-type change screens),
 REST API (`quotations/`, `invoices/`, `sales-orders/`, `purchase-orders/`,
 `despatch-advices/`, `payment-reminders/`, `credit-notes/`)
@@ -317,7 +325,9 @@ sequenceDiagram
   response.
 - **Delete:** `DELETE` on the REST endpoint or Admin delete action removes the
   document-type row and the shared `contracts_commercialdocument` row via MTI
-  cascade. Positions and media are cascade-deleted.
+  cascade. Positions and media are cascade-deleted. The system refuses the deletion
+  while a derived document or a booking refers to the document
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Quotation-specific fields:** `valid_until` (date), `status` (choice field).
 - **Invoice-specific fields:** `payable_until` (date), `status` (choice field),
   `payment_bank_reference` (text).
@@ -377,6 +387,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CS-04: Convert Between Document Types
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): read right on the source and create right on the target document type: Quotation, SalesOrder: Admin, Sales; Invoice: Admin, Sales, Accounting; CreditNote, PaymentReminder: Admin, Accounting; DespatchAdvice: Admin, Sales, Warehouse; PurchaseOrder: Admin, Purchasing.
 
 **Interfaces:** Django Admin bulk action on the source document type's change-list
 
@@ -443,7 +455,7 @@ sequenceDiagram
 | PurchaseOrder | (actions as configured on OptionPurchaseOrder) |
 | DespatchAdvice | create\_pdf\_async |
 | PaymentReminder | create\_pdf\_async |
-| CreditNote | create\_pdf\_async |
+| CreditNote | create\_pdf\_async, register\_credit\_note\_in\_accounting, register\_refund\_in\_accounting |
 
 All document types include `create_pdf_async`; see
 [UC-CS-05](#uc-cs-05-register-invoice-in-accounting) and
@@ -496,215 +508,35 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 ## UC-CS-05: Register Invoice in Accounting
 
-**Actor:** Administrator
+**Actor:** Accounting user
 
-**Interfaces:** Django Admin action on Invoice change-list
+**Interface:** Django Admin invoice list, action `register_invoice_in_accounting`; offered only with the
+accounting app.
 
-### UC-CS-05 Purpose
-
-Post a finalized Invoice into the accounting subsystem by executing
-`obj.register_invoice_in_accounting(request)`. This creates the corresponding
-accounting journal entries for the open receivable. The action is available only
-when the accounting app is installed.
-
-### UC-CS-05 Preconditions
-
-- The accounting app (`koalixcrm.accounting` or equivalent) is installed and
-  configured.
-- The Invoice is in a state suitable for accounting registration (fully filled,
-  status not Draft).
-- An open-interest account is configured for the workspace.
-
-### UC-CS-05 Main Flow
-
-```mermaid
-flowchart TD
-    A([Administrator]) --> B[Select Invoice rows in Admin list]
-    B --> C[Action: register_invoice_in_accounting]
-    C --> D[OptionInvoice.register_invoice_in_accounting]
-    D --> E{Validation}
-    E -->|OpenInterestAccountMissing| F([Error message to Admin])
-    E -->|IncompleteInvoice| G([Error message to Admin])
-    E -->|OK| H[Invoice.register_invoice_in_accounting]
-    H --> I[Create Accounting Journal Entries]
-    I --> J[(Accounting DB)]
-    J --> K([Success message to Admin])
-```
-
-### UC-CS-05 Admin Sequence — Register Invoice
-
-```mermaid
-sequenceDiagram
-    participant Admin
-    participant OptionInvoice
-    participant Invoice
-    participant AccountingModule
-    participant DB
-
-    Admin->>OptionInvoice: POST action=register_invoice_in_accounting
-    OptionInvoice->>Invoice: obj.register_invoice_in_accounting(request)
-    Invoice->>AccountingModule: validate open-interest account
-    AccountingModule->>DB: query account configuration
-    DB-->>AccountingModule: account record or None
-    AccountingModule->>DB: INSERT journal entries
-    DB-->>AccountingModule: committed
-    AccountingModule-->>Invoice: success
-    Invoice-->>OptionInvoice: result
-    OptionInvoice-->>Admin: Admin message — success or error
-```
-
-### UC-CS-05 Alternative Flows
-
-- **OpenInterestAccountMissing:** The method raises `OpenInterestAccountMissing`;
-  the admin action catches it and displays an error message. No journal entries
-  are created.
-- **IncompleteInvoice:** The method raises `IncompleteInvoice` if required fields
-  (e.g., buyer address, line items) are absent. An error message is shown.
-- **Already registered:** No idempotency guard is defined at the model layer;
-  re-running the action creates duplicate journal entries. The administrator must
-  prevent double-registration manually.
-
-### UC-CS-05 Postconditions
-
-- On success: accounting journal entries for the invoice's open receivable exist
-  in the accounting subsystem.
-- The Invoice record itself is not mutated by this action (status update, if any,
-  is defined by the accounting module).
-
-### UC-CS-05 Configuration and Parameterization
-
-> Cross-reference: see `QQ_SD_Configuration.md` (not yet produced).
-
-- The open-interest account is selected from the accounting chart of accounts
-  configured per workspace. Its absence causes `OpenInterestAccountMissing`.
-- Accounting app availability is determined by Django's `INSTALLED_APPS`.
-
-### UC-CS-05 Access Control
-
-See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
-
-- Django Admin staff access required.
-- Additional `is_superuser` or accounting-specific permission may be enforced by
-  the accounting module.
-
-### UC-CS-05 Notes and References
-
-- `register_invoice_in_accounting` is defined on the `Invoice` model in
-  `koalixcrm/contracts/models/invoice.py`.
-- `OptionInvoice` (admin class) is in
-  `koalixcrm/contracts/admin/invoice_admin.py`.
-- The accounting module defines `OpenInterestAccountMissing` and
-  `IncompleteInvoice` exception classes.
+The flow, its alternatives and criteria are those of
+[UC-ACC-08](QQ_SD_Use_Case_Accounting.md#uc-acc-08-register-invoice-in-accounting). Credit notes are booked
+through [UC-ACC-10](QQ_SD_Use_Case_Accounting.md#uc-acc-10-register-credit-note-in-accounting).
 
 ---
 
 ## UC-CS-06: Register Payment in Accounting
 
-**Actor:** Administrator
+**Actor:** Accounting user
 
-**Interfaces:** Django Admin two-step wizard on Invoice (action
-`register_payment_in_accounting`)
+**Interface:** Django Admin invoice list, action `register_payment_in_accounting`; offered only with the
+accounting app.
 
-### UC-CS-06 Purpose
-
-Record a payment against a finalized Invoice through a two-step Admin wizard.
-The administrator enters the payment amount and selects a payment account; the
-system then calls `invoice.register_payment_in_accounting(request, amount, account)`
-to create the corresponding clearing journal entries. The wizard is available only
-when the accounting app is installed.
-
-### UC-CS-06 Preconditions
-
-- The accounting app is installed and configured.
-- The Invoice has been registered in accounting (see
-  [UC-CS-05](#uc-cs-05-register-invoice-in-accounting)).
-- At least one account of type `"A"` (payment/bank account) exists in the
-  workspace's chart of accounts.
-
-### UC-CS-06 Main Flow
-
-```mermaid
-flowchart TD
-    A([Administrator]) --> B[Select Invoice in Admin list]
-    B --> C[Action: register_payment_in_accounting]
-    C --> D[OptionInvoice: render register_payment.html]
-    D --> E([Admin fills amount and payment_account])
-    E --> F{POST with register?}
-    F -->|cancel| G([Message: Canceled + redirect to list])
-    F -->|register| H[OptionInvoice.register_payment_in_accounting]
-    H --> I[Invoice.register_payment_in_accounting]
-    I --> J[(Accounting DB — clearing entries)]
-    J --> K([Success message + redirect])
-```
-
-### UC-CS-06 Admin Wizard Sequence — Register Payment
-
-```mermaid
-sequenceDiagram
-    participant Admin
-    participant OptionInvoice
-    participant RegisterPaymentForm
-    participant Invoice
-    participant DB
-
-    Admin->>OptionInvoice: POST action=register_payment_in_accounting
-    OptionInvoice->>RegisterPaymentForm: render register_payment.html
-    RegisterPaymentForm-->>Admin: HTML form (amount, payment_account)
-    Admin->>OptionInvoice: POST register=true, amount, payment_account
-    OptionInvoice->>Invoice: obj.register_payment_in_accounting(request, amount, account)
-    Invoice->>DB: INSERT accounting clearing journal entries
-    DB-->>Invoice: committed
-    Invoice-->>OptionInvoice: success
-    OptionInvoice-->>Admin: success message + HttpResponseRedirect
-```
-
-### UC-CS-06 Alternative Flows
-
-- **Cancel:** If the administrator clicks Cancel in the wizard form, the action
-  adds the message "Canceled" and redirects to the Invoice change-list without
-  creating any accounting entries.
-- **Invalid amount:** Django form validation rejects non-numeric or negative
-  amounts before the model method is called.
-- **No payment accounts of type "A":** The `payment_account` `ModelChoiceField`
-  is empty; the administrator cannot proceed until accounts are configured.
-
-### UC-CS-06 Postconditions
-
-- On successful registration: clearing journal entries exist in the accounting
-  subsystem, reducing the open receivable by the entered amount.
-- The Invoice record may be marked as paid if the accounting module updates its
-  status on full payment.
-
-### UC-CS-06 Configuration and Parameterization
-
-> Cross-reference: see `QQ_SD_Configuration.md` (not yet produced).
-
-- The `payment_account` field is a `ModelChoiceField` filtered to accounts of
-  type `"A"` (asset/bank accounts) in the workspace chart of accounts.
-- The wizard template is `register_payment.html`, rendered via Django's Admin
-  template system.
-
-### UC-CS-06 Access Control
-
-See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
-
-- Django Admin staff access required.
-- The accounting module may enforce additional superuser or role checks.
-
-### UC-CS-06 Notes and References
-
-- The two-step wizard flow is implemented in `OptionInvoice.register_payment_in_accounting`
-  in `koalixcrm/contracts/admin/invoice_admin.py`.
-- `Invoice.register_payment_in_accounting` is the model-layer method in
-  `koalixcrm/contracts/models/invoice.py`.
-- The `register_payment.html` template must be present in the Django template
-  search path for the wizard form to render.
+The flow, its alternatives and criteria are those of
+[UC-ACC-09](QQ_SD_Use_Case_Accounting.md#uc-acc-09-register-payment-in-accounting). Refunds of credit notes are
+booked through [UC-ACC-11](QQ_SD_Use_Case_Accounting.md#uc-acc-11-register-refund-of-a-credit-note).
 
 ---
 
 ## UC-CS-07: Manage Commercial Document Line Items and Attachments
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): follows the right on the document.
 
 **Interfaces:** Django Admin inline (CommercialDocumentInlinePosition,
 CommercialDocumentMediaInline), REST API (`commercial-document-positions/`,
@@ -821,6 +653,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-CS-08: Manage Subscriptions
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Sales (delete: Admin); read: also Accounting, Viewer.
 
 **Interfaces:** Django Admin at `/admin/subscriptions/subscription/`;
 Contract Admin (inline and action when subscriptions plugin is active)

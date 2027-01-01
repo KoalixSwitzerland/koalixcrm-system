@@ -25,6 +25,8 @@ Celery Worker and PDF Export Service have no direct involvement in this domain.
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Product Data; read: also Sales, Purchasing, Warehouse, Accounting, Project Management, Viewer.
+
 **Interface:** Django Admin at `/admin/products/producttype/`; REST API at
 `/koalixcrm_products/api/v1/<workspace_id>/products/`
 
@@ -83,9 +85,11 @@ sequenceDiagram
 - **Update (PUT/PATCH /products/{id}/)** — `ProductJSONSerializer.update()` resolves
   the nested `default_unit` and `tax` objects by their `id` field before saving.
   Partial updates via PATCH leave unspecified fields unchanged.
-- **Delete (DELETE /products/{id}/)** — cascades to all related `ProductPrice`,
-  `UnitTransform`, `CurrencyTransform`, and `CustomerGroupTransform` rows. Deletion
-  is only possible when no contract positions reference the ProductType.
+- **Delete (DELETE /products/{id}/)** — an unused product is deleted together with its
+  own parts. The system refuses the deletion with HTTP 409 while the product is used in
+  a document position, in stock, in a production order or as a bill-of-materials
+  component ([REQ-0001](../01_introduction_and_goals/requirements/REQ-0001.md) AC-5);
+  a used product is archived through its lifecycle status.
 - **Django Admin create** — the Change-Form presents a `fieldsets` group ("Basics")
   with all four editable fields. Inline sections for prices, transforms, and customer
   group transforms are available on the same page (see UC-PP-02 and UC-PP-03).
@@ -138,6 +142,8 @@ DELETE requires `products.delete_producttype`. Django Admin restricts the
 ## UC-PP-02 Define Product Pricing Rules
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Product Data; read: also Sales, Purchasing, Accounting, Project Management, Viewer.
 
 **Interface:** Django Admin — ProductPrice TabularInline on ProductType Change-Form
 at `/admin/products/producttype/<pk>/change/`; REST API at
@@ -251,6 +257,8 @@ REST: `products.view_productprice` (GET), `products.add_productprice` (POST),
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Product Data; read: also Sales, Purchasing, Accounting, Project Management, Viewer.
+
 **Interface:** Django Admin — CustomerGroupTransform TabularInline on ProductType
 Change-Form; REST API at
 `/koalixcrm_products/api/v1/<workspace_id>/customer-group-transforms/`
@@ -358,6 +366,8 @@ Django Admin: staff-only via the ProductType Change-Form.
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: superusers only; read: every role.
+
 **Interface:** Django Admin at `/admin/core/currency/`, `/admin/core/tax/`,
 `/admin/core/unit/`; REST API at
 `/koalixcrm_core/api/v1/<workspace_id>/currencies/`,
@@ -366,7 +376,7 @@ Django Admin: staff-only via the ProductType Change-Form.
 
 ### Purpose
 
-Maintain the workspace-scoped reference tables that drive product pricing and
+Maintain the reference tables, shared by all workspaces, that drive product pricing and
 contract calculations. Currency, Tax, and Unit are lookup entities required as
 foreign keys on ProductType, ProductPrice, and numerous contract models. These
 tables must be populated before any product catalog entry can be created.
@@ -439,7 +449,7 @@ sequenceDiagram
 ### Postconditions
 
 - New Currency / Tax / Unit records are available as FK targets for ProductType,
-  ProductPrice, contract positions, and invoice documents throughout the workspace.
+  ProductPrice, contract positions, and invoice documents in all workspaces.
 
 ### Configuration / Settings / Parameterization
 
@@ -450,8 +460,9 @@ REST URL prefix for core resources: `/koalixcrm_core/api/v1/` (defined in
 ### Access Control
 
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
-REST gate: `core.view_currency` / `core.add_currency` etc. for each model.
-Django Admin: staff-only.
+Reading requires the model `view` permission. Only superusers create, change or delete
+Currency, Tax and Unit, over REST and in the Django Admin
+([REQ-0051](../01_introduction_and_goals/requirements/REQ-0051.md)).
 When accounting is installed, saving a Tax via Admin additionally requires the
 `TaxAccountAssignment` to be complete.
 
@@ -470,6 +481,8 @@ When accounting is installed, saving a Tax via Admin additionally requires the
 ## UC-PP-05 Manage Unit and Currency Conversions
 
 **Actor:** Administrator (Django Admin), CRM User (REST API)
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Product Data; read: also Sales, Purchasing, Warehouse, Accounting, Project Management, Viewer.
 
 **Interface:** Django Admin — UnitTransform and CurrencyTransform TabularInlines on
 ProductType Change-Form at `/admin/products/producttype/<pk>/change/`; REST API at
@@ -532,8 +545,9 @@ sequenceDiagram
   must define the transform row to enable cross-unit/cross-currency pricing.
 - **REST CRUD** — `UnitTransformViewSet` and `CurrencyTransformViewSet` are
   registered in `core/urls.py` and follow the same `BaseModelViewSet` pattern;
-  they are not workspace-scoped at the model level (no `workspace` field) but are
-  protected by `ModelPermissionsWithListView`.
+  a transform is visible only in the workspace of its product
+  ([REQ-0052](../01_introduction_and_goals/requirements/REQ-0052.md)) and is protected by
+  `ModelPermissionsWithListView`.
 - **Admin inlines** — both transforms appear as collapsible `TabularInline`
   sections (`classes = ['collapse']`, `extra = 1`) on the ProductType Change-Form,
   co-located with price rules and customer group transforms.
@@ -580,6 +594,8 @@ REST: `core.view_unittransform`, `core.add_unittransform`, etc.; same pattern fo
 ## UC-PP-06 Assign Product Category (accounting integration)
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin and Accounting. The inline offers only categories of the workspace of the product ([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md)).
 
 **Interface:** Django Admin — ProductCategoryAssignment StackedInline on ProductType
 Change-Form at `/admin/products/producttype/<pk>/change/`; only visible when

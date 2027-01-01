@@ -566,3 +566,94 @@ Nachtrag 2026-07-04, sowie ADR-0021 §Ripple-Liste Wareneingang und Identifier-R
 
 **Status:** Hinfällig (2026-10-25) — Die Frage nach `assessed_on` besteht nicht mehr: Es gibt kein eigenes Bewertungsformat, sondern die native Ausnahmedatei `.trivyignore.yaml` mit `statement` und `expired_at`. Siehe REQ-0031 (ORG-BE-ADR-0015 §4).
 
+
+---
+
+## OQ-0036 — Währung der Buchhaltung
+
+- **Raised:** 2026-12-31
+- **Context:** REQ-0056 AC-3, REQ-0057 AC-5
+- **Frage:** Belege haben eine Währung, Konten und Buchungen nicht. Wie werden Belege in verschiedenen Währungen gebucht?
+  (A) Eine Buchungswährung je Workspace; Belege in anderer Währung werden nicht automatisch gebucht.
+  (B) Beträge unverändert buchen; Kontosummen mischen Währungen.
+  (C) Umrechnung mit Kurs je Buchung; verlangt Kursdaten und Kursdifferenzen.
+- **Empfehlung:** A. Die Buchhaltung setzt die Buchungswährung einmal je Workspace, auch nach dem Upgrade; bis dahin entsteht keine automatische Buchung.
+- **Blocks:** REQ-0056 AC-3, REQ-0057 AC-5
+- **Zuständig:** Product Owner entscheidet.
+
+**Status:** Geschlossen (2026-12-31) — Variante A: eine Buchungswährung je Workspace. Siehe REQ-0056 AC-3.
+
+---
+
+## OQ-0037 — Buchungsdatum und Periode eines Belegs
+
+- **Raised:** 2026-12-31
+- **Context:** REQ-0056 AC-3
+- **Frage:** Gilt für die Buchung eines Belegs das Belegdatum oder der Tag der Buchung?
+  (A) Belegdatum: Eine am 3. Januar gebuchte Dezemberrechnung steht im alten Jahr; deckt nicht genau eine Periode das Datum ab, wird nicht gebucht.
+  (B) Tag der Buchung: Die Rechnung steht im neuen Jahr; die Buchhaltung bucht vor Periodenende, damit die Periode stimmt.
+- **Empfehlung:** A, mit `date_of_creation` (Rechnung) und `issue_date` (Gutschrift) als Belegdatum.
+- **Blocks:** REQ-0056 AC-3
+- **Zuständig:** Product Owner entscheidet.
+
+**Status:** Geschlossen (2026-12-31) — Variante A: Es gilt das Belegdatum. Siehe REQ-0056 AC-3.
+
+---
+
+## OQ-0038 — Ändern und Löschen von Buchungen
+
+- **Raised:** 2026-12-31
+- **Context:** REQ-0057 AC-2
+- **Frage:** Welche Buchungen sind änderbar und löschbar?
+  (A) Buchungen mit Belegbezug sind unveränderlich, Buchungen ohne Belegbezug frei; Fehler werden durch Gegenbuchung korrigiert.
+  (B) Alle Buchungen sind unveränderlich; auch Tippfehler in manuellen Buchungen verlangen eine Gegenbuchung.
+  (C) Alle Buchungen bleiben gemäss Rolle änderbar; Buchung und Beleg können auseinanderlaufen, und nach dem Löschen lässt sich ein Beleg erneut buchen.
+- **Empfehlung:** A.
+- **Blocks:** REQ-0057 AC-2
+- **Zuständig:** Product Owner entscheidet.
+
+**Status:** Geschlossen (2026-12-31) — Variante A: Buchungen mit Belegbezug sind unveränderlich. Siehe REQ-0057 AC-2.
+
+---
+
+## OQ-0039 — Positionen ohne Produkt
+
+- **Raised:** 2026-12-31
+- **Context:** REQ-0056 AC-4
+- **Frage:** Eine Position ohne Produkt hat weder Produktkategorie noch Steuersatz-Datensatz. Wie wird ein solcher Beleg gebucht?
+  (A) Nicht automatisch; die Buchhaltung bucht den Beleg von Hand mit Belegbezug.
+  (B) Je Workspace eine Standard-Ertragskategorie; die Position erhält zusätzlich eine Auswahl des Steuersatzes. Belege mit freien Positionen werden automatisch gebucht, dafür ändern sich Positionsmaske, Datenmodell und Upgrade.
+- **Empfehlung:** A für v2.0.0.
+- **Blocks:** REQ-0056 AC-4
+- **Zuständig:** Product Owner entscheidet.
+
+**Status:** Geschlossen (2026-12-31) — Ein Beleg wird ganz oder gar nicht gebucht. Mit mindestens einer Position ohne Produkt ist er nicht buchbar, auch nicht teilweise und nicht von Hand mit Belegbezug. Siehe REQ-0056 AC-4, AC-5 und REQ-0057 AC-1.
+
+---
+
+## OQ-0040 — Vollstorno und Rückerstattung
+
+- **Raised:** 2026-12-31
+- **Context:** REQ-0057 AC-4
+- **Frage:** Wie werden das Storno einer Rechnung und die Rückzahlung an den Kunden gebucht?
+  (A) Storno ausschliesslich durch eine Gutschrift über alle Positionen; Rückerstattung als Aktion auf der Gutschrift. Der Statuswechsel einer Rechnung bucht nichts.
+  (B) Storno wie A, Rückerstattung ausschliesslich als manuelle Buchung; keine neue Aktion, dafür wählt der Benutzer beide Konten selbst.
+  (C) Zusätzlich eine Stornoaktion auf der Rechnung ohne Gutschrift; der Kunde erhält dafür keinen Beleg.
+- **Empfehlung:** A.
+- **Blocks:** REQ-0057 AC-4, UC-ACC-11
+- **Zuständig:** Product Owner entscheidet.
+
+**Status:** Geschlossen (2026-12-31) — Variante A: Storno nur durch eine Gutschrift, Rückerstattung als Aktion auf der Gutschrift. Siehe REQ-0057 AC-4.
+
+---
+
+## OQ-0041 — Änderbarkeit gebuchter Belege
+
+- **Raised:** 2026-12-31
+- **Context:** REQ-0056 AC-7
+- **Frage:** Bleiben Positionen, Rabatt und Währung eines gebuchten Belegs änderbar?
+  (A) Gesperrt; korrigiert wird durch eine Gutschrift.
+  (B) Änderbar; Beleg und Buchhaltung können auseinanderlaufen.
+- **Zuständig:** Product Owner entscheidet.
+
+**Status:** Geschlossen (2026-12-31) — Variante A. Siehe REQ-0056 AC-7.

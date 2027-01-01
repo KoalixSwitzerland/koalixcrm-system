@@ -72,9 +72,26 @@ Everything else in the products and stock domains is an **instance model**. Writ
 models is granted separately from, and far more sparingly than, write access to instance models.
 Many people create products; very few define what a product *is*.
 
-The registry lives in code (`koalixcrm.shared.governance`) rather than in prose, and a test asserts
-that every products/stock model is classified as exactly one of the two. A newly added model
-therefore cannot default into the permissive class by being forgotten.
+The separation is expressed in workspace roles
+([ADR-0028](0028-role-permissions-per-workspace.md); the full table is in
+[REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)):
+
+| Role | Write access in products and stock |
+|------|------------------------------------|
+| Admin | the vocabulary (schema models of the workspace, including `WORKSPACE`-scope attribute definitions and groups) and the data |
+| Product Data | product data; no schema model |
+| Warehouse | stock data; no schema model |
+| every other role | no schema model |
+
+The list of schema models lives in code (`koalixcrm.shared.governance`), and a test asserts that no role
+except Admin writes one of them. A newly added model cannot default into a writable class by being
+forgotten: the system check of ADR-0028 reports every model without a policy row.
+
+**Superusers write shared master data.** Units, taxes, currencies, classifications and
+classification nodes, movement reason codes, `GLOBAL`-scope attribute definitions and groups and the
+status and type tables of reporting apply to all workspaces at once. Only superusers create, change and
+delete them, over REST and in the Django admin (`SHARED_MASTER_DATA` in
+`koalixcrm.shared.governance`). No role grants write access to them.
 
 ### 3. Completeness is checked at state transitions, not at entry
 
@@ -94,18 +111,9 @@ about it, which is the point where it will not be routed around.
   where a value came from and being able to undo a bad restructuring can be. `imported_at` and
   `source_mapping` on `ProductAttributeValueBase` are already this instinct (ADR-0018
   §Quellpriorität). The schema-migration facility that would complete it is not decided here.
-- **The role plumbing is currently decorative.** `core.access.permissions_for_role()` and
-  `effective_roles()` are consumed by nothing outside their own tests. Real enforcement today is
-  Django's per-model permissions via `ModelPermissionsWithListView` (`DjangoModelPermissions`),
-  plus `user_workspaces()` for workspace visibility. Decision 2 is therefore expressed in Django
-  model permissions, which are wired, rather than by extending the `Role` enum, which is not.
-  Anyone reading `permissions_for_role` as an enforcement point is reading it wrong.
-- **`AttributeDefinition` deletion is currently destructive.**
-  `ProductAttributeValueBase.attribute_definition` is `on_delete=CASCADE`, so deleting one
-  definition removes every value recorded against it across the workspace, with no warning and no
-  undo — and it is now reachable in two clicks from the Grappelli dashboard. This ADR does not fix
-  it; it is recorded here because it is the single largest unguarded blast radius in the area the
-  ADR governs.
+- **A definition in use is not deletable.** The system refuses to delete an `AttributeDefinition`
+  that has attribute values or `AttributeSet` defaults; the deletion does not cascade
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **`data_type` has no immutability guard.** Changing it without moving the value rows makes the
   ADR-0004 cascade read a different, empty typed table: the values still exist and become
   invisible. Also not fixed here, also recorded.
@@ -134,4 +142,5 @@ about it, which is the point where it will not be routed around.
 - [ADR-0004](0004-classification-and-extensible-attributes.md) — classification and extensible attributes
 - [ADR-0018](0018-canonical-product-attribute-vocabulary.md) — canonical `koalix.*` vocabulary and the mapping seam
 - [ADR-0021](0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md) — attribute inheritance cascade
+- [ADR-0028](0028-role-permissions-per-workspace.md) — permissions per workspace role
 - [UC-0002](../06_runtime_view/use_case_0002.md) — maintaining extensible attributes

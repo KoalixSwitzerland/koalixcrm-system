@@ -73,6 +73,8 @@ classDiagram
             +DateField date_added
             +DateField last_modified
             +ForeignKey organization
+            +ForeignKey oidc_tenant
+            +clean()
             +__str__() str
         }
     }
@@ -80,8 +82,12 @@ classDiagram
     class Organization:::external {
         <<external: contacts>>
     }
+    class OidcTenant:::external {
+        <<external: core.models>>
+    }
 
     Workspace --> Organization : organization (SET_NULL)
+    Workspace --> OidcTenant : oidc_tenant (PROTECT)
 ```
 
 #### Description
@@ -107,6 +113,9 @@ queries that filter for active workspaces are expected to be frequent. The
 The optional `organization` FK links the workspace to a legal entity in the
 `contacts` application. It uses `SET_NULL` on delete, so removing an organization
 does not cascade-delete workspaces.
+
+The optional `oidc_tenant` FK names the identity provider whose groups may hold roles in the
+workspace. `clean()` refuses another tenant while groups of the current one hold roles there.
 
 #### `__str__`
 
@@ -231,18 +240,23 @@ workspace, and timestamp. Trivial string formatting — no flow diagram required
 
 #### Description
 
-`Role` is a `django.db.models.TextChoices` enumeration. It defines the seven
-named permission levels that the access-control system recognises:
+`Role` is a `django.db.models.TextChoices` enumeration. It defines the nine
+roles a group holds in a workspace:
 
-| Value | Display Label | Intended Semantics |
+| Value | Display Label | Task |
 |---|---|---|
-| `admin` | Admin (full control) | Full administrative rights within a workspace |
-| `editor` | Editor (edit + read) | Can create and modify records |
-| `viewer` | Viewer (read only) | Read-only access |
-| `commenter` | Commenter (read + comment) | Read access plus comment rights |
-| `employee` | Employee (WFS: workflow participant) | WFS workflow participation |
-| `line_manager` | Line Manager (WFS: people management) | WFS team-lead role |
-| `project_manager` | Project Manager (WFS: project lead) | WFS project-lead role |
+| `admin` | Admin | Everything in the workspace |
+| `sales` | Sales | Contacts, contracts, offers, orders, invoices, subscriptions |
+| `purchasing` | Purchasing | Contacts, contracts, purchase orders |
+| `warehouse` | Warehouse | Delivery notes, stock and stock movements |
+| `accounting` | Accounting | Invoices, credit notes, reminders, payment terms |
+| `product_data` | Product Data | Products, attributes, sales prices |
+| `project_manager` | Project Management | Projects, tasks, work, estimations |
+| `employee` | Employee | Own work entries, read access to projects |
+| `viewer` | Viewer | Read access |
+
+The permissions per role and entity are listed in
+[REQ-0053](../../../01_introduction_and_goals/requirements/REQ-0053.md).
 
 `Role` is not a database model. It is used as the `choices` source for the
 `role` `CharField` on `RoleInWorkspace`, and is available for import wherever
@@ -264,6 +278,8 @@ classDiagram
             +ForeignKey group
             +ForeignKey workspace
             +CharField role
+            +validate_group_name()
+            +clean()
             +__str__() str
         }
     }
@@ -292,6 +308,9 @@ The `group` FK carries `db_index=True` explicitly, in addition to the implicit
 index that Django creates for FK columns, signalling that lookups by group are a
 common access pattern. Both FK columns use `CASCADE` deletion semantics: removing
 a group or a workspace removes all associated role grants.
+
+The name of the group must fit the workspace. `validate_group_name()` applies the rule of
+`koalixcrm/core/group_namespace.py`; `clean()`, a `pre_save` receiver and `bulk_create()` call it.
 
 The three-column `unique_together` constraint on `(group, workspace, role)`
 prevents duplicate grants of the same role to the same group in the same

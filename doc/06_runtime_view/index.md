@@ -170,6 +170,8 @@ flowchart LR
         uc8(["Generate Work Report PDF"])
         uc9(["Manage Document Templates"])
         uc10(["Manage Template Sets"])
+        uc11(["Register Credit Note\nin Accounting"])
+        uc12(["Register Refund\nof a Credit Note"])
     end
 
     admin --- uc1
@@ -182,6 +184,8 @@ flowchart LR
     admin --- uc8
     admin --- uc9
     admin --- uc10
+    admin --- uc11
+    admin --- uc12
 
     classDef actor fill:#fff,stroke:#333,stroke-width:1px;
 ```
@@ -299,6 +303,8 @@ Die folgenden Use Cases beschreiben die Geschäftsprozesse der System-Design-Pha
 | Generate Profit/Loss Statement PDF | Administrator | Django Admin AccountingPeriod action | [Accounting](QQ_SD_Use_Case_Accounting.md) |
 | Register Invoice in Accounting (Accounting domain view) | Administrator | Django Admin Invoice action | [Accounting](QQ_SD_Use_Case_Accounting.md) |
 | Register Payment in Accounting (Accounting domain view) | Administrator | Django Admin Invoice two-step wizard | [Accounting](QQ_SD_Use_Case_Accounting.md) |
+| Register Credit Note in Accounting | Administrator | Django Admin Credit Note action | [Accounting](QQ_SD_Use_Case_Accounting.md) |
+| Register Refund of a Credit Note | Administrator | Django Admin Credit Note two-step wizard | [Accounting](QQ_SD_Use_Case_Accounting.md) |
 | Manage Projects and Tasks | CRM User, Administrator | Django Admin + REST API `projects/`, `tasks/` | [ReportingExport](QQ_SD_Use_Case_ReportingExport.md) |
 | Record Work (Time Tracking Formset) | CRM User | Browser `/koalixcrm/crm/reporting/time_tracking/` | [ReportingExport](QQ_SD_Use_Case_ReportingExport.md) |
 | Record Work (Single Entry Admin CRUD) | Administrator | Django Admin Work Change-Form + REST API `works/` | [ReportingExport](QQ_SD_Use_Case_ReportingExport.md) |

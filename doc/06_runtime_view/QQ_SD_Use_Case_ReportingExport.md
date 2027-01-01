@@ -31,6 +31,8 @@ Legacy template-based views are under `/koalixcrm/crm/reporting/`.
 
 **Actor:** CRM User, Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Project Management (delete: Admin); read: also Sales, Accounting, Employee, Viewer; cost fields: Admin, Accounting, Project Management.
+
 **Interfaces:** Django Admin (`/admin/reporting/project/`, `/admin/reporting/task/`),
 REST API (`projects/`, `tasks/`, `agreements/`, `estimations/`, `reporting-periods/`,
 and supporting reference-data endpoints)
@@ -114,8 +116,10 @@ sequenceDiagram
   The task change-list is filterable by project.
 - **Update:** `PUT`/`PATCH` on the REST endpoint or via the Admin Change Form.
   The workspace stamp is immutable after creation.
-- **Delete:** `DELETE` on the REST endpoint or Admin delete action. Cascades to
-  linked tasks, reporting periods, agreements, estimations, and generic links.
+- **Delete:** `DELETE` on the REST endpoint or Admin delete action. The system refuses
+  the deletion while recorded work, agreements or other protected records depend on the
+  project's tasks or reporting periods
+  ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 - **Reference data maintenance:** Project status, task status, project link types,
   task link types, and generic link records are managed through their respective
   viewsets (`project-status/`, `task-status/`, `project-link-types/`,
@@ -144,8 +148,8 @@ sequenceDiagram
 
 See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) for the full RBAC model.
 
-- REST API: authenticated users with a `RoleInWorkspace` for the active workspace can
-  read and write. Unauthenticated requests receive `401 Unauthorized`.
+- REST API: the roles of the caller in the active workspace decide what it may read and
+  write ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)). Unauthenticated requests receive `401 Unauthorized`.
 - Django Admin: `WorkspaceScopedModelAdmin` applies workspace filtering; requires
   `is_staff=True`. The `TaskInlineAdminView` is read-only (no add/delete).
 
@@ -164,6 +168,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** CRM User
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin, Project Management, Employee (own entries only).
+
 **Interface:** Browser at `/koalixcrm/crm/reporting/time_tracking/`
 (function-based view `work_report`, decorated `@login_required`)
 
@@ -181,6 +187,8 @@ POST.
 - The actor is authenticated (`@login_required`).
 - The actor's Django user has a linked `UserExtension` record; otherwise the view
   redirects to an error page.
+- The actor holds `reporting.add_work` in the active workspace; the menu entry is shown
+  only with this right.
 - A `HumanResource` record exists for the user's `UserExtension`; otherwise redirected
   to an error page.
 - At least one `ReportingPeriod` with status "open" exists in the workspace;
@@ -302,6 +310,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Project Management, Employee (own entries only); read: also Accounting.
+
 **Interfaces:** Django Admin (`/admin/reporting/work/`),
 REST API (`works/`)
 
@@ -407,6 +417,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-REP-04: Manage Resource Agreements and Estimations
 
 **Actor:** Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Project Management (resources and resource prices: Admin only); read: also Accounting.
 
 **Interfaces:** Django Admin — Task Change Form inlines
 (`AgreementInlineAdminView`, `EstimationInlineAdminView`) at `/admin/reporting/task/`;
@@ -515,6 +527,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): write: Admin, Project Management; read: also Sales, Accounting, Employee, Viewer.
+
 **Interfaces:** Django Admin (`/admin/reporting/reportingperiod/`),
 REST API (`reporting-periods/`, `reporting-period-status/`)
 
@@ -613,6 +627,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-REP-06: Generate Project Report PDF (Async)
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin, Project Management, Accounting.
 
 **Interface:** Django Admin action `create_report_pdf` on
 `Project` (`/admin/reporting/project/`) and on
@@ -731,6 +747,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 
 **Actor:** Administrator
 
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Admin, Project Management, Accounting.
+
 **Interface:** Django Admin action `create_work_report_pdf` on
 `HumanResource` (`/admin/reporting/humanresource/`)
 
@@ -834,6 +852,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-REP-08: Generate Commercial Document PDF (Async)
 
 **Actor:** CRM User, Administrator
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): every role that can read the document.
 
 **Interface:** Django Admin action `create_pdf_async` on any commercial document
 Admin (Invoice, Quotation, SalesOrder, and other commercial document types in
@@ -949,6 +969,8 @@ See [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md
 ## UC-REP-09: Poll PDF Export Process Status
 
 **Actor:** CRM User, PDF Export Service
+
+**Roles** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): every role sees its own PDF jobs; Admin sees all jobs of the workspace.
 
 **Interfaces:**
 - Django Admin: `PDFExportProcess` change-list (in core Admin, not in reporting Admin)

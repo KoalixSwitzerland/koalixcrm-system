@@ -16,7 +16,9 @@ Worker lauffähig. Das geschlossene Frontend erreicht die Preise ausschließlich
 Verwandt: [UC-CS-03](../06_runtime_view/QQ_SD_Use_Case_ContractsSales.md),
 [ADR-0005](0005-pricing-units-of-measure.md) (Preisauflösung),
 [ADR-0022](0022-backend-architecture-org-binding.md),
-[ADR-0026](0026-safeguarded-upgrade-from-1-14.md) (Upgrade von 1.14.x).
+[ADR-0026](0026-safeguarded-upgrade-from-1-14.md) (Upgrade von 1.14.x),
+[ADR-0029](0029-accounting-per-workspace-and-document-booking.md) (Sperre gebuchter Belege, Steuersatz je
+Workspace).
 
 ## Context and Problem Statement
 
@@ -72,8 +74,8 @@ sequenceDiagram
     participant P as Berechnungsschritt
     participant DB as Datenbank
     C->>W: Schreibzugriff auf Beleg oder Position
-    W->>DB: Transaktion öffnen, Belegzeile sperren
-    W->>W: Prüfung auf festgeschriebene Beträge
+    W->>DB: Transaktion öffnen, Belegzeile schreibend belegen
+    W->>W: Prüfung auf gebucht und festgeschriebene Beträge
     W->>DB: Zeile anlegen, ändern oder löschen
     W->>P: Beleg neu berechnen
     P->>DB: Positionen lesen, Preisfelder schreiben
@@ -91,8 +93,9 @@ sequenceDiagram
 
 1. **Ein Berechnungsschritt.** Eine Funktion der App `contracts` nimmt einen Beleg und einen Preisstichtag,
    berechnet alle Positionen und die Belegsummen und baut auf der Rechenlogik in `calculations.py` auf. Sie
-   schreibt ausschließlich die Preisfelder, `position_price_per_unit` der Positionen mit Katalogpreis und
-   `last_modification` (`update_fields`). Kein Signal und kein `save()` eines Modells löst sie aus.
+   schreibt ausschließlich die Preisfelder, `position_price_per_unit` der Positionen mit Katalogpreis, den
+   verwendeten Steuersatz der Positionen (§15) und `last_modification` (`update_fields`). Kein Signal
+   und kein `save()` eines Modells löst sie aus.
 2. **Ausdrückliche Aufrufer.**
 
    | Schreibzugriff | REST | Django-Admin | Berechneter Beleg |
@@ -112,7 +115,9 @@ sequenceDiagram
    |---|---|
    | Einzelpreis | eingefroren: das Ableiten setzt `overwrite_product_price`, wenn die Quellposition einen `position_price_per_unit` trägt; spätere Berechnungen nehmen diesen Preis, nicht den Katalogpreis |
    | Steuersatz mit Produkt | **nicht eingefroren:** jede Berechnung des Folgebelegs nimmt den aktuellen Satz aus der Steuerklasse des Produkts, auch wenn `position_tax_rate` gesetzt ist |
+   | Steuersatz mit Produkt in der Gutschrift zu einer Rechnung (`corrects_invoice`) | eingefroren: jede Berechnung nimmt den Satz, mit dem die Rechnungsposition berechnet ist (§15), solange die Position ihr Produkt behält |
    | Steuersatz ohne Produkt | `position_tax_rate` wird kopiert und gilt |
+
 6. **Kein weiterer Auslöser.** Migrationen, Fixtures, Skripte, `QuerySet.update`, Massenoperationen und
    Änderungen an Preisliste oder Steuersatz berechnen nichts. Ein Skript, das Preise braucht, ruft den
    Berechnungsschritt selbst auf.
@@ -123,7 +128,8 @@ sequenceDiagram
 ### B. Festgeschriebene Beträge
 
 8. **Offen nur im Entwurf.** Ein Beleg ist für einen Schreibzugriff offen, wenn er neu angelegt wird oder wenn
-   sein Status vor **und** nach dem Zugriff ein Entwurfsstatus ist.
+   sein Status vor **und** nach dem Zugriff ein Entwurfsstatus ist. Ein gebuchter Beleg ist nie offen, auch im
+   Entwurfsstatus; was an ihm gesperrt ist, regelt ADR-0029 §23.
 
    | Belegart | Entwurfsstatus |
    |---|---|
@@ -132,7 +138,8 @@ sequenceDiagram
    | PurchaseOrder | `O` |
    | SalesOrder (ohne Status) | immer offen |
 
-   Ein Zurücksetzen auf den Entwurfsstatus öffnet den Beleg: Die folgenden Schreibzugriffe rechnen ihn.
+   Ein Zurücksetzen auf den Entwurfsstatus öffnet einen nicht gebuchten Beleg: Die folgenden
+   Schreibzugriffe rechnen ihn.
 
 9. **Offen heißt rechnen.** Jeder Schreibzugriff auf einen offenen Beleg oder seine Positionen berechnet den
    Beleg mit dem Tagesdatum als Preisstichtag.
@@ -151,9 +158,10 @@ sequenceDiagram
 
 11. **Eine Transaktion.** Schreibzugriff und Berechnung laufen in einer `transaction.atomic`; im Admin ist das die
     Transaktion der Änderungsansicht. Ein Fehler hinterlässt weder Zeilen noch Teilsummen.
-12. **Sperre je Beleg.** Vor dem ersten Schreiben sperrt die Transaktion die Zeile in `crm_commercialdocument`
-    mit `select_for_update`. Gleichzeitige Schreibzugriffe auf Positionen desselben Belegs laufen nacheinander.
-    SQLite kennt die Zeilensperre nicht und serialisiert Schreibtransaktionen der ganzen Datenbank.
+12. **Sperre je Beleg.** Der erste Datenbankzugriff der Transaktion belegt die Zeile in
+    `crm_commercialdocument` durch eine Aktualisierung ohne Wertänderung (ADR-0029 §30). Gleichzeitige
+    Schreibzugriffe auf Positionen desselben Belegs und seine Buchung laufen nacheinander. Auf SQLite sperrt die
+    Aktualisierung die ganze Datenbank bis zum Ende der Transaktion.
 
 ### D. Fehlender Preis
 
@@ -178,9 +186,11 @@ sequenceDiagram
     | `gross_price` | `GeneratedField` der Datenbank (`db_persist=True`): `net_price + tax_amount` | keine |
     | `last_pricing_date` | gespeichert, berechnet | `last_pricing_date` |
 
-    Die Werte der Position gelten vor dem Belegrabatt, die Werte des Belegs danach.
+    Die Werte der Position gelten vor dem Belegrabatt, die Werte des Belegs danach. Eine Position mit Produkt
+    speichert zusätzlich den verwendeten Steuersatz (`calculated_tax_class`, Verweis mit Löschschutz).
 16. **Nur lesen.** Alle vier Felder stehen in jeder Antwort und sind in jedem Serializer read-only; ein im
-    Request gesendeter Wert bleibt ohne Wirkung. `position_price_per_unit` ist Eingabe bei
+    Request gesendeter Wert bleibt ohne Wirkung. Den verwendeten Steuersatz nimmt ebenfalls kein Serializer
+    entgegen. `position_price_per_unit` ist Eingabe bei
     `overwrite_product_price`, sonst schreibt ihn die Berechnung.
 17. **Rundung.** Die Berechnung rundet `net_price` und `tax_amount` des Belegs je für sich mit `Currency.round`:
     kaufmännisch auf den Rundungsschritt der Währung, ein halber Schritt von null weg. `gross_price` ist die
@@ -195,6 +205,8 @@ sequenceDiagram
     v2-Installationen aus.
 19. **JSON und XML.** Die flachen und die `nested/`-Antworten, die DTOs in `contracts_api_py`, die DTOs des
     PDF-Dienstes und dessen XML tragen die Namen aus §15. `tax_summary` behält seine Schlüssel.
+    Der Steuersatz in der Position und in `tax_summary` ist der verwendete; fehlt er, gilt der des Produkts, ohne
+    Produkt `position_tax_rate`.
 20. **XSL.** Die mitgelieferten Vorlagen lesen den Bruttobetrag aus `gross_price` und addieren nicht selbst.
 21. **Upgrade-Anleitung.** `docs/migration-v1.14.0-to-v2.0.0.md` nennt die Umbenennungen für REST-Clients und
     eigene XSL-Vorlagen als Umschreiberegeln. Der Datenerhalt-Test aus ADR-0026 bildet die alten Spalten auf die
@@ -215,6 +227,9 @@ sequenceDiagram
 - **Entwurfsstatus als Grenze (§8 bis §10):** Ein ausgestellter Beleg behält die Beträge, die der Empfänger
   erhalten hat, und widerspricht seinen Positionen nie.
 - **Eingefrorener Einzelpreis (§5):** Die Rechnung nennt den Preis, den das Angebot zugesagt hat.
+- **Steuersatz der Gutschrift (§5):** Die Gutschrift nimmt die Steuer zurück, die auf der Rechnung steht.
+- **Belegen durch Schreiben (§12):** Preisberechnung und Buchung schließen sich auf beiden Datenbanksystemen
+  gegenseitig aus.
 - **Ablehnen statt speichern (§13):** Ein gespeicherter Beleg mit unpassenden Summen ist für Client und Benutzer
   nicht von einem richtigen zu unterscheiden.
 - **Erzeugte Spalte (§15):** `gross_price` ist sortier- und filterbar und kann von Netto und Steuer nicht
@@ -235,10 +250,10 @@ sequenceDiagram
   erhalten.
 - Bad, because ein eingefrorener Einzelpreis beim Ändern von Währung, Einheit oder Partei des Folgebelegs
   unverändert bleibt und nicht umgerechnet wird.
-- Bad, because ein geänderter Steuersatz eines Produkts im Entwurf eines Folgebelegs wirkt; dessen Bruttobetrag
-  weicht dann von der Quelle ab.
-- Bad, because das Löschen eines Produkts oder einer Einheit Positionen per Kaskade entfernt, ohne die Summen zu
-  berechnen.
+- Bad, because ein geänderter Steuersatz eines Produkts im Entwurf eines Folgebelegs wirkt, ausgenommen die
+  Gutschrift zu einer Rechnung; der Bruttobetrag weicht dann von der Quelle ab.
+- Good, because Produkt und Einheit gegen Löschen geschützt sind, solange eine Position auf sie verweist; keine
+  Löschung verändert die Positionen eines Belegs an der Berechnung vorbei.
 - Bad, because ein mit fremdem Status angelegter Beleg keine Positionen mehr aufnimmt; Importe setzen den Status
   nach den Positionen.
 - Bad, because REST-Clients, eigene XSL-Vorlagen und das Frontend die neuen Feldnamen übernehmen müssen.
@@ -248,10 +263,13 @@ sequenceDiagram
 - Je REST-Ressource und im Admin prüft ein Test Anlegen, Ändern und Löschen: Summen und Positionen stimmen
   überein (§2).
 - Ein Test leitet einen Beleg ab, ändert Katalogpreis und Steuersatz und prüft nach einem Schreibzugriff den
-  gleichen Einzelpreis und den neuen Steuersatz (§5).
-- Ein Test prüft je Belegart den Entwurfsstatus, die Ablehnung mit 409 und die unveränderten Beträge (§8 bis §10).
+  gleichen Einzelpreis und den neuen Steuersatz; bei der Gutschrift zu einer Rechnung prüft er den Steuersatz der
+  Rechnung (§5).
+- Ein Test prüft je Belegart den Entwurfsstatus, die Ablehnung mit 409 und die unveränderten Beträge, auch für
+  eine gebuchte Rechnung im Entwurfsstatus (§8 bis §10).
 - Ein Test prüft, dass ein fehlender Preis 400 liefert und keine Zeile verändert (§11, §13).
 - Ein Test gegen PostgreSQL schreibt zwei Positionen gleichzeitig und prüft die Summe (§12).
+- Ein Test wechselt den Steuersatz des Produkts nach der Berechnung und prüft die Daten des PDF-Exports (§19).
 - Ein Test prüft, dass `save()` eines Belegs oder einer Position nicht rechnet (§1, §6).
 - Ein Test prüft die Read-only-Felder je Serializer (§16).
 - Der Upgrade-Test aus ADR-0026 und der Vorlagen-Test der XSL-Vorlagen laufen mit den neuen Namen (§18 bis §21).

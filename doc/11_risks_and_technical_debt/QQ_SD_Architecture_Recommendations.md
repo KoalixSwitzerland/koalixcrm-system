@@ -15,7 +15,7 @@ guidance so that a developer can begin work immediately. **Acceptance Criteria**
 | Category | Critical | High | Medium | Low | Total |
 |----------|----------|------|--------|-----|-------|
 | Security Gaps | 3 | 4 | 4 | 4 | 15 |
-| Access Control and Authorization Gaps | 0 | 1 | 3 | 1 | 5 |
+| Access Control and Authorization Gaps | 0 | 0 | 3 | 1 | 4 |
 | Testing Gaps | 0 | 3 | 3 | 1 | 7 |
 | Technical Debt | 0 | 2 | 3 | 0 | 5 |
 | Configuration and Settings Gaps | 0 | 1 | 2 | 0 | 3 |
@@ -23,7 +23,7 @@ guidance so that a developer can begin work immediately. **Acceptance Criteria**
 | Operational Improvements | 0 | 1 | 1 | 1 | 3 |
 | Performance Optimizations | 0 | 0 | 2 | 0 | 2 |
 | Documentation Gaps | 0 | 0 | 1 | 2 | 3 |
-| **Total** | **3** | **13** | **21** | **9** | **46** |
+| **Total** | **3** | **12** | **21** | **9** | **45** |
 
 ---
 
@@ -585,50 +585,6 @@ add it to `INSTALLED_APPS` and `MIDDLEWARE` in `base_settings.py`, and configure
 
 ### Category: Access Control and Authorization Gaps
 
-#### REC-015: Wire `permissions_for_role()` into the DRF Permission Pipeline
-
-| Field | Value |
-|-------|-------|
-| **Type** | Story |
-| **Priority** | High |
-| **Effort** | M |
-| **Affected Components** | `koalixcrm.core`, `koalixcrm.shared` |
-
-**Description:**
-`permissions_for_role()` in `koalixcrm/core/access.py` maps workspace-level roles to Django
-model permission actions, but this mapping is not automatically applied on each request. The
-current architecture relies on Django group permissions being pre-assigned in the database.
-As a result, effective workspace roles (computed dynamically by `effective_roles(user, obj)`)
-are not automatically reflected in the DRF permission check. A user who gains or loses a
-workspace role via `RoleInWorkspace` must also have their Django group permissions manually
-updated. This is identified as an improvement opportunity in `QQ_SD_AccessControl.md`.
-
-**Acceptance Criteria:**
-
-- [ ] A custom DRF permission class (e.g. `WorkspaceRolePermission`) is implemented in
-  `koalixcrm/shared/permissions.py` that calls `effective_roles(request.user, obj)` and
-  `permissions_for_role(role)` to resolve whether the current request's HTTP method is
-  permitted.
-- [ ] `BaseModelViewSet` uses `WorkspaceRolePermission` in addition to or instead of
-  `ModelPermissionsWithListView`.
-- [ ] `effective_roles` is covered by tests that verify role changes take effect without
-  a Django group permission update.
-- [ ] Existing REST API tests continue to pass.
-
-**Implementation Hints:**
-Implement `WorkspaceRolePermission` in `koalixcrm/shared/permissions.py`. In
-`has_permission`, call `effective_roles(request.user, None)` (workspace-level check) and
-map the union of roles to a permission set. In `has_object_permission`, call
-`effective_roles(request.user, obj)` for object-level checks. Register the class in
-`BaseModelViewSet.permission_classes`.
-
-**References:**
-- [QQ_SD_AccessControl.md](../08_cross_cutting_concepts/QQ_SD_AccessControl.md) — Improvement Opportunities table
-- [QQ_LL_Doc_Core_Infrastructure.md](../05_building_block_view/koalixcrm/core/QQ_LL_Doc_Core_Infrastructure.md)
-- [QQ_LL_Doc_Shared.md](../05_building_block_view/koalixcrm/shared/QQ_LL_Doc_Shared.md)
-
----
-
 #### REC-016: Add Audit Log for RoleInWorkspace Changes
 
 | Field | Value |
@@ -730,7 +686,7 @@ coarse. This is identified as an improvement opportunity in `QQ_SD_AccessControl
 - [ ] A `RoleOnObject` join model is defined in `koalixcrm/core/models/access.py` linking a Django
   Group to a specific `ContentType` and object PK at a `Role`.
 - [ ] `effective_roles(user, obj)` is extended to merge workspace-level roles and object-level roles.
-- [ ] The `permissions_for_role()` pipeline correctly applies the merged role set.
+- [ ] The permission check of ADR-0028 applies the merged role set.
 - [ ] Existing workspace-level access control behavior is unchanged (backward compatible).
 - [ ] Tests cover the object-level grant path for at least one model type.
 
@@ -1823,14 +1779,12 @@ environment and reference the orchestration platform documentation.
 
 | Recommendation | Related To |
 |----------------|-----------|
-| REC-001 (Remove BasicAuthentication) | REC-007 (TLS settings), REC-015 (DRF permission pipeline) |
+| REC-001 (Remove BasicAuthentication) | REC-007 (TLS settings) |
 | REC-002 (SECRET_KEY) | REC-003 (POSTGRES_PASSWORD), REC-032 (.env.example), REC-040 (production settings) |
 | REC-004 (null guard) | REC-021 (subscriptions tests), REC-027 (copy-paste defect), REC-028 (redirect defect) |
 | REC-007 (TLS settings) | REC-040 (production settings module) |
 | REC-010 (GDPR pipeline) | REC-009 (schema endpoint auth) |
-| REC-015 (DRF permission pipeline) | REC-018 (CR-10 object grants) |
 | REC-016 (audit log) | REC-038 (structured logging) |
-| REC-017 (accounting scope) | REC-015 (permission pipeline) |
 | REC-020 (auth tests) | REC-022 (REST validation tests) |
 | REC-021 (subscriptions tests) | REC-027 (copy-paste), REC-028 (redirect), REC-030 (field name) |
 | REC-027 (copy-paste) | REC-028 (redirect), REC-030 (field name), REC-021 (tests) |

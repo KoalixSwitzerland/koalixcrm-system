@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-22
+- **Updated:** 2026-12-28 (Gruppennamen binden Rollen an den Workspace; Gruppenrechte folgen aus den Rollen)
 
 ## Context
 
@@ -37,8 +38,9 @@ in deren ADR-43 und ADR-44 festgehalten. KoalixCRM trug das Muster unmitigiert.
 
 ## Decision
 
-Zwei getrennte Entscheidungen, die zusammen die Komposition auflösen. Sie sind bewusst getrennt,
-weil jede für sich eine andere Eigenschaft herstellt.
+Drei getrennte Entscheidungen. Die ersten beiden lösen zusammen die Komposition auf, die dritte
+bindet Rollen an den Workspace. Sie sind bewusst getrennt, weil jede für sich eine andere
+Eigenschaft herstellt.
 
 ### 1. Namensraum per Konstruktion, nicht per Prüfung (koalixcrm#430)
 
@@ -74,8 +76,9 @@ Eigenschaft bestehen, dass das Signal für die weitreichendste Autorität des Sy
 *Stringvergleich gegen einen Gruppennamen* ist — in einem System, dessen Gruppennamen teilweise
 extern gespeist werden. Das bleibt ein Refactoring davon entfernt, wieder falsch zu sein.
 
-`M2M_MICROSERVICE_GROUP_NAME` darf weiterhin Django-Modellrechte tragen; die Frage "ist das das
-Dienstkonto" beantwortet die Gruppe nicht mehr.
+Keine Gruppe beantwortet die Frage "ist das das Dienstkonto", und keine trägt seine Rechte: Sie
+stehen unter `SYSTEM` in den Rechtebeschreibungen der Apps
+([ADR-0028](0028-role-permissions-per-workspace.md)).
 
 Grant-Zeilen werden **ausschliesslich administrativ** geschrieben: über das nur für Superuser
 sichtbare Admin oder das Kommando `grant_service_account`. Kein Authentifizierungs- oder
@@ -84,28 +87,57 @@ Dienstkonto zu werden. Aus demselben Grund ist das Kommando bewusst *nicht* in d
 Container-Entrypoint verdrahtet: eine automatische Vergabe der weitesten Autorität bei jedem
 Start wäre genau die Eigenschaft, die dieses Modell beseitigen soll.
 
+### 3. Der Gruppenname bindet eine Rolle an ihren Workspace
+
+Eine Gruppe hält nur dann eine Rolle in einem Workspace, wenn ihr Name zu diesem Workspace passt:
+
+| Name | Herkunft | Gültig in |
+|------|----------|-----------|
+| `koalixcrm:<workspaceId>:<name>` | von Hand verwaltet | genau diesem Workspace |
+| `oidc:<tenantAlias>:<name>` | Claim eines Identity Providers | den Workspaces, deren `oidc_tenant` diesen Alias trägt |
+| jeder andere Name | von Hand verwaltet | keinem Workspace; die Gruppe trägt höchstens Modellrechte |
+
+Der Workspace erhält dafür einen optionalen Fremdschlüssel auf `core.OidcTenant`
+(`on_delete=PROTECT`). Mehrere Workspaces teilen sich einen Tenant, ein Workspace hat höchstens
+einen. Ohne Tenant ist keine `oidc:`-Gruppe zulässig, nicht jede.
+
+Die Regel steht an einer Stelle, `koalixcrm/core/group_namespace.py`, und läuft an zwei Zeitpunkten:
+
+- **Beim Zuweisen der Rolle:** in `RoleInWorkspace.clean()`, im `pre_save`-Signal und in
+  `bulk_create()`, das keine Signale auslöst.
+- **Bei einer späteren Änderung, von der die Zuweisung abhängt:** beim Umbenennen der Gruppe, beim
+  Wechsel des Tenants am Workspace und beim Ändern des Alias, jeweils im Admin-Formular und im
+  `pre_save`-Signal.
+
+Es gibt keine Ausnahme für ältere Namen. KoalixCRM 1.14 kennt keine Workspaces und keine Rollen
+darin, eine Übergangsform hätte also keinen Bestand zu schützen. Nicht abgedeckt sind
+`QuerySet.update()` (auch über
+`group.workspace_roles.add()`), rohes SQL und Fixtures.
+
 ## Consequences
 
 - Bestehende, aus Claims entstandene Gruppen behalten ihre alten unnamensräumigen Namen. Sie
   werden von der Synchronisation nicht mehr getroffen (sie entsteht künftig unter `oidc:`) und
-  sind manuell zu prüfen — insbesondere ist `auth_group` auf eine Zeile zu prüfen, die
-  `M2M_MICROSERVICE_GROUP_NAME` entspricht.
+  sind manuell zu prüfen.
 - Rollenbindungen an claim-abgeleitete Gruppen (`RoleInWorkspace`) müssen auf die neuen Namen
-  gesetzt werden. Ein Mandanten-Containment-Invariant auf `RoleInWorkspace` — die Prüfung, dass
-  eine `oidc:<alias>:…`-Gruppe nur in einem Workspace desselben Tenants gebunden werden darf
-  (WFS ADR-44 §4) — ist hier **noch nicht** umgesetzt und bleibt offen.
+  gesetzt werden.
+- Wer Gruppen eines Identity Providers nutzt, trägt am Workspace den OIDC-Tenant ein.
+- Eine Gruppe gilt für einen Workspace. Wer in zwei Workspaces arbeitet, ist Mitglied je einer
+  Gruppe pro Workspace.
+- Die Modellrechte einer `oidc:`- oder `koalixcrm:`-Gruppe folgen ausschliesslich aus ihren Rollen
+  (ADR-0028). Ein Recht an einer solchen Gruppe lässt sich nicht von Hand vergeben; eine Gruppe ohne
+  Rolle trägt keines.
 - Jede Umgebung braucht einmalig eine `OidcTenant`-Zeile pro Issuer und einen
   `ServiceAccountGrant` für den M2M-Benutzer, sonst verliert das Dienstkonto seine
   workspace-übergreifende Reichweite. Das ist beabsichtigt (fail closed), aber ein
   Betriebsschritt, der in der Inbetriebnahme stehen muss.
 - Der Identitätsschlüssel bleibt die E-Mail-Adresse; das ist koalixcrm#431 und hier nicht
   entschieden.
-- Die Rollenpolitik-Projektion aus Org-ADR-0013 (`Group.permissions` als Ausgabe statt Eingabe)
-  ist weiterhin nicht adoptiert; das ist koalixcrm#433.
 
 ## Related
 
-- koalixcrm#430, koalixcrm#432 (umgesetzt), koalixcrm#431, koalixcrm#433 (offen)
+- koalixcrm#430, koalixcrm#432 (umgesetzt), koalixcrm#431 (offen)
 - [ADR-0022: Backend Architecture — Org-Wide ADR Binding](0022-backend-architecture-org-binding.md)
+- [ADR-0028: Rechte pro Rolle](0028-role-permissions-per-workspace.md)
 - WFS ADR-43 "Externe IdP-Gruppenprovisionierung", WFS ADR-44 "Gruppennamensraum-Schema &
   Mandanten-Containment"

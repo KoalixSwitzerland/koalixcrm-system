@@ -164,3 +164,36 @@ Schema `koalixcrm_v1_snapshot` mit den Daten aller Tabellen. Geregelt durch REQ-
 **Produktions-Settings-Modul**  
 Das Modul `projectsettings.settings.production_docker_postgres_settings` im Repository; Standard-Settings-Modul
 der Produktions-Images, ausschließlich über Umgebungsvariablen konfiguriert. Geregelt durch REQ-0047.
+
+---
+
+## Zugriffsdomäne
+
+**Rolle**  
+Aufgabenbezogener Rechtesatz, den eine Auth-Gruppe in genau einem Workspace hält. Die Rechte je Rolle und
+Entität regelt REQ-0053.
+
+**Dienstkonto**  
+Nicht interaktives Konto der eigenen Dienste (`ServiceAccountGrant`). Es ist keine wählbare Rolle; seine
+Rechte regelt REQ-0054.
+
+---
+
+## Buchhaltungsdomäne
+
+**Belegbezug**  
+Verweis einer Buchung auf genau eine Rechnung oder Gutschrift. Geregelt durch REQ-0057.
+
+**Belegdatum**  
+Erstellungsdatum einer Rechnung beziehungsweise Ausgabedatum einer Gutschrift; bestimmt Buchungsdatum und
+Buchungsperiode. Geregelt durch REQ-0056.
+
+**Buchungswährung**  
+Die eine Währung, in der ein Workspace bucht. Geregelt durch REQ-0056.
+
+**Offene-Posten-Konto**  
+Aktivkonto eines Workspaces (`is_open_interest_account`), auf dem die Forderungen aus Belegen stehen.
+Geregelt durch REQ-0055.
+
+**Steuerkontozuordnung**  
+Konten, die ein Workspace einem Steuersatz zuweist (`TaxAccountAssignment`). Geregelt durch REQ-0055.

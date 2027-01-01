@@ -10,7 +10,8 @@
 
 ## Akteure
 
-- **Primär:** Projektleiter oder Vertragsverantwortlicher (eingeloggter Benutzer mit Schreibrecht auf Angebote im aktiven Workspace)
+- **Primär:** Vertragsverantwortlicher (eingeloggter Benutzer mit Schreibrecht auf Angebote im aktiven Workspace)
+- **Rollen** ([REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md)): Angebot und Reservation: Admin, Verkauf; Lagerbewegung: Admin, Lager
 - **System:** KoalixCRM-Backend (DRF), KoalixCRM-Frontend (Next.js/Refine)
 
 ## Vorbedingungen
@@ -22,7 +23,7 @@
 
 ## Auslöser
 
-Der Projektleiter oder Vertragsverantwortliche öffnet die Angebotserstellungsmaske und fügt eine neue Angebotsposition hinzu, für die das Produkt der Mietbohrhammertyp ausgewählt wird.
+Der Vertragsverantwortliche öffnet die Angebotserstellungsmaske und fügt eine neue Angebotsposition hinzu, für die das Produkt der Mietbohrhammertyp ausgewählt wird.
 
 ---
 
@@ -46,7 +47,7 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor PL as "Projektleiter /<br/>Vertragsverantwortlicher"
+    actor PL as "Vertragsverantwortlicher"
     participant FE as "Frontend<br/>(Next.js)"
     participant BE as "Backend<br/>(DRF)"
     participant DB as "Datenbank"
@@ -92,7 +93,7 @@ sequenceDiagram
 - Das Backend stellt fest, dass alle `SerialUnit`-Einträge der Variante im Zeitraum `[rental_start, rental_end]` durch aktive `StockReservation`- oder `RentalAssignment`-Einträge belegt sind oder `condition_state ∈ {DAMAGED, IN_REPAIR}` tragen.
 - Das Backend antwortet mit HTTP 409 und gibt das früheste Datum zurück, an dem mindestens eine Einheit wieder verfügbar ist (berechnet aus `RentalAssignment.return_due_date` und `StockReservation.expires_at`).
 - Das Frontend zeigt die Nichtverfügbarkeit im Kalender und schlägt das nächste freie Fenster vor.
-- Der Projektleiter passt das Mietfenster an oder bricht den Vorgang ab.
+- Der Vertragsverantwortliche passt das Mietfenster an oder bricht den Vorgang ab.
 
 ## Alternativablauf B: Überschneidungskonflikt bei explizit gewählter SerialUnit
 
@@ -187,7 +188,7 @@ Die folgenden Lücken wurden beim Durcharbeiten dieses Use Cases gegenüber den 
 
 ### Lücke 3 — Angebote partizipieren nicht am Reservierungsmechanismus ([OQ-0012](../11_risks_and_technical_debt/open_questions.md))
 
-[ADR-0010](../09_architecture_decisions/0010-stock-states-and-reservations.md) definiert `StockReservation` mit einer generischen Dokumentreferenz, die ausdrücklich Angebote einschließt. Kein bestehendes ADR beschreibt jedoch, welche Angebotszustände eine `StockReservation` erzeugen, welche sie freigeben und wie der Angebots-Lebenszyklus (DRAFT → SENT → ACCEPTED / REJECTED / EXPIRED) die `StockReservation.status`-Übergänge steuert. Diese fehlende Kopplung ist eine strukturelle Lücke: Ein Angebot kann ohne diese Regel mehrfach gespeichert werden, ohne dass eine bestehende Reservierung erkannt oder freigegeben wird. Das Verhalten bei gleichzeitigen Angeboten verschiedener Projektleiter auf dieselbe Einheit ist nicht spezifiziert.
+[ADR-0010](../09_architecture_decisions/0010-stock-states-and-reservations.md) definiert `StockReservation` mit einer generischen Dokumentreferenz, die ausdrücklich Angebote einschließt. Kein bestehendes ADR beschreibt jedoch, welche Angebotszustände eine `StockReservation` erzeugen, welche sie freigeben und wie der Angebots-Lebenszyklus (DRAFT → SENT → ACCEPTED / REJECTED / EXPIRED) die `StockReservation.status`-Übergänge steuert. Diese fehlende Kopplung ist eine strukturelle Lücke: Ein Angebot kann ohne diese Regel mehrfach gespeichert werden, ohne dass eine bestehende Reservierung erkannt oder freigegeben wird. Das Verhalten bei gleichzeitigen Angeboten verschiedener Vertragsverantwortlicher auf dieselbe Einheit ist nicht spezifiziert.
 
 ### Lücke 4 — `RentalAssignment` hat kein zeitgebundenes Reservierungskonzept vor Übergabe ([OQ-0013](../11_risks_and_technical_debt/open_questions.md))
 

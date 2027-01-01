@@ -61,10 +61,8 @@ Kein Treffer ergibt HTTP 404.
 
 **Workspace-Scoping:**
 
-Die Auflösung ist auf den Workspace des aufrufenden Benutzers beschränkt. Ausnahme:
-`Product.gtin` ist katalogweit gültig (nicht workspace-gebunden, ADR-0003); ein GTIN-Treffer
-liefert eine `Product`-Referenz, impliziert aber keinen `OnHandRecord`-Kontext. Alle anderen
-Identifier-Typen sind workspace-scoped (ADR-0001).
+Die Auflösung ist für alle Identifier-Typen, einschließlich der GTIN, auf den Workspace der
+Anfrage beschränkt (ADR-0001).
 
 ## Why
 
@@ -146,7 +144,7 @@ Fehlerantworten:
 
 | Auflösungspfad              | Scoping          | Begründung                                                                             |
 |-----------------------------|------------------|----------------------------------------------------------------------------------------|
-| `Product.gtin` (GTIN/SGTIN) | global (Katalog) | GTINs sind katalogweit; kein Mandantenbezug im Produkt selbst (ADR-0003)               |
+| `ProductVariant.gtin` (GTIN) | workspace       | Varianten sind Mandantendaten (ADR-0021)                                               |
 | `SerialUnit.global_uid`     | workspace        | Einheiten sind mandantenspezifische Anlagendaten (ADR-0012)                            |
 | `HandlingUnit.sscc`         | workspace        | SSCC-Vergabe ist mandantenspezifisch (ADR-0009)                                        |
 | `Location.external_ref`     | workspace        | Lagerstruktur ist mandantenspezifisch (ADR-0009)                                       |
@@ -202,6 +200,8 @@ ADR-0021-Ripple-Liste für die Identifier-Registry nach.
   auf (statt `Product.gtin`); Freitext-Stufe-2-Regel 3 löst gegen `ProductVariant.sku` auf
   (statt `Product.sku`); Antwort-`kind` liefert `product_variant` statt `product`. Siehe
   Nachtrag 2026-07-04.
+- 2026-12-28: Die GTIN-Auflösung ist wie jede andere Auflösung auf den Workspace der Anfrage
+  beschränkt.
 
 ---
 
@@ -238,13 +238,8 @@ von `"product"` auf `"product_variant"`; `id` referenziert die getroffene `Produ
 nicht mehr das übergeordnete `Product`. Die übrigen `kind`-Werte (`handling_unit`,
 `serial_unit`, `location`) bleiben unverändert.
 
-**Workspace-Scoping:** Die Ausnahme „`Product.gtin` ist katalogweit gültig (nicht
-workspace-gebunden)" überträgt sich unverändert auf `ProductVariant.gtin`: `ProductVariant` ist
-zwar workspace-scoped (ADR-0021), die GTIN-Auflösung bleibt jedoch katalogweit — ein
-GTIN-Treffer liefert eine `ProductVariant`-Referenz unabhängig vom aufrufenden Workspace,
-impliziert aber weiterhin keinen `OnHandRecord`-Kontext (dieser bleibt workspace-scoped). Die
-Freitext-SKU-Auflösung (Regel 3) bleibt workspace-scoped, da sie bereits vor diesem Nachtrag
-workspace-scoped war (`Product.sku` im `Product`-Workspace-Scope geführt) und `ProductVariant`
-ebenfalls workspace-scoped ist.
+**Workspace-Scoping:** AI `(01)` GTIN und die Freitext-SKU-Auflösung (Regel 3) treffen
+ausschließlich `ProductVariant`-Datensätze des Workspaces der Anfrage. Eine GTIN, die
+ausschließlich in einem anderen Workspace geführt ist, ergibt HTTP 404.
 
 Damit ist OQ-0022 geschlossen; siehe ADR-0021 §Ripple-Liste.

@@ -330,9 +330,7 @@ associated organisation, accent colour, and active/inactive status.
 
 ### Preconditions
 
-- The Administrator is authenticated with Django superuser privileges or holds the
-  `ADMIN` role in at least one workspace (for read; write requires superuser or
-  object-level permission if CR-10 is implemented).
+- The Administrator is authenticated with Django superuser privileges.
 
 ### Main Flow
 
@@ -384,7 +382,7 @@ for the full authorization model.
 
 | Required Role(s) | Required Permission(s) | Access Control Effect |
 |---|---|---|
-| Django Admin staff (`is_staff=True`) | `core.add_workspace`, `core.change_workspace` | Only staff users can create or modify workspace records via the Admin. Workspace deactivation (`is_active=False`) removes the workspace from all user switchers immediately. |
+| Django superuser | superuser status | Only superusers create or modify workspace records. Workspace deactivation (`is_active=False`) removes the workspace from all user switchers immediately. |
 
 ### Notes and References
 
@@ -394,6 +392,8 @@ for the full authorization model.
 - Workspace deactivation is a soft-delete: the row remains and all FK references
   from business objects are preserved, but `is_active=False` removes the workspace
   from all active UI paths.
+- A workspace that holds data is deactivated; the system deletes only a workspace without
+  data ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
 
 ---
 
@@ -404,16 +404,19 @@ for the full authorization model.
 **Interface.** Django Admin — change-list at `/admin/core/roleinworkspace/` and
 change-form at `/admin/core/roleinworkspace/<id>/change/`.
 
-**Purpose.** Assign Django auth `Group` objects to `Workspace` records at a named
-`Role` level. This is the primary RBAC configuration act: adding a `RoleInWorkspace`
-row grants every member of the nominated `Group` the specified role within the
-specified workspace. Removing or changing the row immediately alters the access
-check performed by `access.user_workspaces` and `access.effective_roles`.
+**Purpose.** Assign Django auth `Group` objects to `Workspace` records with a named
+`Role`. Adding a `RoleInWorkspace` row gives every member of the `Group` the rights of
+that role within the workspace. The system sets the permissions of the group
+automatically when a role is assigned, changed or revoked
+([REQ-0054](../01_introduction_and_goals/requirements/REQ-0054.md)); nobody maintains
+them by hand. Every workspace has one group `koalixcrm:<workspace id>:<role>` per role;
+adding a user to it is enough to grant the role.
 
 ### Preconditions
 
-- The Administrator is authenticated with Django Admin access.
-- The target `Group` and `Workspace` already exist.
+- The Administrator is a superuser.
+- The target `Group` and `Workspace` already exist; the group name fits the workspace
+  ([REQ-0028](../01_introduction_and_goals/requirements/REQ-0028.md) AC-15).
 
 ### Main Flow
 
@@ -423,7 +426,7 @@ flowchart TD
     B --> C{Action}
     C -- Add --> D[Change-form: Group + Workspace + Role]
     D --> E[Save: RoleInWorkspace.objects.create]
-    E --> F([Group members gain role immediately])
+    E --> F([Group permissions set, members hold the role])
     C -- Edit --> G[Change Role value, Save]
     G --> F
     C -- Delete --> H[Remove row]
@@ -434,24 +437,26 @@ Figure 7 — RoleInWorkspace CRUD: assigning and revoking workspace roles
 
 ### Role Values
 
-| Role | Intended Capability Level |
-|---|---|
-| `ADMIN` | Full read/write within the workspace, including workspace-level configuration |
-| `EDITOR` | Create and modify business objects |
-| `VIEWER` | Read-only access to business objects |
-| `COMMENTER` | Read plus add comments (domain-specific extension point) |
-| `EMPLOYEE` | Access to own time-reporting and task records |
-| `LINE_MANAGER` | Access to team time-reporting and resource agreements |
-| `PROJECT_MANAGER` | Full project and reporting access within the workspace |
+| Role value | Label | Area of work |
+|---|---|---|
+| `admin` | Admin | All business objects of the workspace |
+| `sales` | Sales | Contacts, contracts, quotations, orders, invoices |
+| `purchasing` | Purchasing | Contacts, contracts, purchase orders, supplier prices |
+| `warehouse` | Warehouse | Despatch advices, stock processes and movements |
+| `accounting` | Accounting | Invoices, credit notes, reminders, accounting |
+| `product_data` | Product Data | Products and sales prices |
+| `project_manager` | Project Management | Projects, tasks, estimations, work records |
+| `employee` | Employee | Own work records |
+| `viewer` | Viewer | Read access |
+
+The rights per role and entity are specified in [REQ-0053](../01_introduction_and_goals/requirements/REQ-0053.md).
 
 ### Postconditions
 
 - The `RoleInWorkspace` row is persisted; `access.user_workspaces` reflects the
   change immediately on the next request (no cache flush required — the query is
   executed per-request via the ORM).
-- `access.effective_roles(user, obj)` returns the updated role set for any object
-  belonging to the modified workspace, affecting permission checks in
-  `WorkspaceScopedModelAdmin`.
+- The permissions of the group equal the rights of its roles.
 
 ### Configuration / Settings / Parameterization
 
@@ -468,7 +473,7 @@ for the full RBAC model.
 
 | Required Role(s) | Required Permission(s) | Access Control Effect |
 |---|---|---|
-| Django Admin staff (`is_staff=True`) | `core.add_roleinworkspace`, `core.change_roleinworkspace`, `core.delete_roleinworkspace` | Editing `RoleInWorkspace` records is the primary RBAC configuration act; changes take effect immediately on the next request (no cache flush required). Only superusers or users explicitly granted these model permissions should have access. |
+| Django superuser | superuser status | Only superusers assign, change and revoke roles; changes take effect on the next request. |
 
 ### Notes and References
 

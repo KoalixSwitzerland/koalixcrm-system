@@ -61,6 +61,7 @@ nav:
       - "REQ-0025": 01_introduction_and_goals/requirements/REQ-0025.md
       - "REQ-0026": 01_introduction_and_goals/requirements/REQ-0026.md
       - "REQ-0027": 01_introduction_and_goals/requirements/REQ-0027.md
+      - "REQ-0028": 01_introduction_and_goals/requirements/REQ-0028.md
       - "REQ-0029": 01_introduction_and_goals/requirements/REQ-0029.md
       - "REQ-0030": 01_introduction_and_goals/requirements/REQ-0030.md
       - "REQ-0031": 01_introduction_and_goals/requirements/REQ-0031.md
@@ -82,6 +83,15 @@ nav:
       - "REQ-0047": 01_introduction_and_goals/requirements/REQ-0047.md
       - "REQ-0048": 01_introduction_and_goals/requirements/REQ-0048.md
       - "REQ-0049": 01_introduction_and_goals/requirements/REQ-0049.md
+      - "REQ-0050": 01_introduction_and_goals/requirements/REQ-0050.md
+      - "REQ-0051": 01_introduction_and_goals/requirements/REQ-0051.md
+      - "REQ-0052": 01_introduction_and_goals/requirements/REQ-0052.md
+      - "REQ-0053": 01_introduction_and_goals/requirements/REQ-0053.md
+      - "REQ-0054": 01_introduction_and_goals/requirements/REQ-0054.md
+      - "REQ-0055": 01_introduction_and_goals/requirements/REQ-0055.md
+      - "REQ-0056": 01_introduction_and_goals/requirements/REQ-0056.md
+      - "REQ-0057": 01_introduction_and_goals/requirements/REQ-0057.md
+      - "REQ-0058": 01_introduction_and_goals/requirements/REQ-0058.md
     - "Imported Source Documents":
       - "Project README": 01_introduction_and_goals/QQ_IMPORT_README.md
   - "2. Architecture Constraints":
@@ -222,6 +232,8 @@ nav:
       - "ADR-0023": 09_architecture_decisions/0023-pagination-ordering-totality.md
       - "ADR-0026": 09_architecture_decisions/0026-safeguarded-upgrade-from-1-14.md
       - "ADR-0027": 09_architecture_decisions/0027-price-calculation-on-write.md
+      - "ADR-0028": 09_architecture_decisions/0028-role-permissions-per-workspace.md
+      - "ADR-0029": 09_architecture_decisions/0029-accounting-per-workspace-and-document-booking.md
       - "Architecture Overview": 09_architecture_decisions/architecture_overview.md
     - "Imported Source Documents":
       - "Migration v1.14.0 to v2.0.0": 09_architecture_decisions/QQ_IMPORT_docs-migration-v1-14-0-to-v2-0-0.md
