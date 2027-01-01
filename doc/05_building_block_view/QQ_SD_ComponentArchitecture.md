@@ -1159,7 +1159,8 @@ overridable per deployment via `settings.KOALIXCRM_PDF_EXPORT_DISPATCHER`.
 referenced by multiple apps: `contracts` references `Currency` on `CommercialDocument` and `Unit`
 on `CommercialDocumentPosition`; `products` references `Tax` and `Unit` on `ProductType`; the
 `reporting` app references `Currency` on `Project` and `Unit` on `Agreement`. Keeping these tables
-in `core` ensures no circular imports and a single authoritative schema location.
+in `core` ensures no circular imports and a single authoritative schema location. `Currency` and `Unit`
+are platform-wide; every `Tax` row belongs to one workspace.
 
 **Peer-dependency enforcement.** `register_peer_check` allows any app to declare its
 `required_peers` list in its `AppConfig` and have Django's system-check framework enforce those
