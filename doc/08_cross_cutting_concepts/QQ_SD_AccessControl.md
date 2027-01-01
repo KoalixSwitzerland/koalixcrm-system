@@ -365,10 +365,8 @@ flowchart TD
 Models that are workspace-scoped (inherit `WorkspaceScopedModel`) span all business domains:
 Contacts, Products, Contracts, Reporting, User Extensions, and Core (e.g. `PDFExportProcess`).
 
-The `accounting` domain is **not workspace-scoped**: `Account`, `AccountingPeriod`, and
-`Booking` are global records shared across all workspaces. The REST API for accounting
-carries a `<workspace_id>` path segment for routing consistency, but that segment does not
-filter the returned data.
+The `accounting` domain is workspace-scoped as well
+([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md)).
 
 ### Separation Rules
 
@@ -376,7 +374,7 @@ filter the returned data.
 |------|-------------|
 | A staff user without a role in any workspace sees no workspace-scoped record in the admin; a withdrawn role takes effect on the next request | [REQ-0028](../01_introduction_and_goals/requirements/REQ-0028.md) |
 | A record of another workspace is not found on a detail route and is a field error in a write; the backend determines workspace and scope | [REQ-0052](../01_introduction_and_goals/requirements/REQ-0052.md) |
-| Master data shared by all workspaces (units, taxes, currencies, classifications and nodes, movement reason codes, `GLOBAL` attribute definitions and groups) is readable with the model right and written only by superusers | [REQ-0051](../01_introduction_and_goals/requirements/REQ-0051.md) |
+| Master data shared by all workspaces (units, currencies, classifications and nodes, movement reason codes, `GLOBAL` attribute definitions and groups) is readable with the model right and written only by superusers | [REQ-0051](../01_introduction_and_goals/requirements/REQ-0051.md) |
 | Records that others rely on cannot be deleted; users and workspaces with data are deactivated | [REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md) |
 
 ## Access Control Influence on Use Cases
@@ -395,7 +393,7 @@ filter the returned data.
 | UC-CS-* Contracts and Sales (CRUD) | A role in the active workspace that covers the permission | `view` (GET), `add` (POST), `change` (PUT/PATCH), `delete` (DELETE) | Same pattern as Contacts; all models are `WorkspaceScopedModel` instances |
 | UC-PP-* Products and Pricing (CRUD) | A role in the active workspace that covers the permission | `view`/`add`/`change`/`delete` per HTTP method via `ModelPermissionsWithListView` | Same scoping pattern |
 | UC-REP-* Reporting and Export (CRUD) | A role in the active workspace that covers the permission | `view`/`add`/`change`/`delete` per HTTP method | Same scoping pattern; `TaskInlineAdminView` is read-only (no add/delete) |
-| UC-ACC-* Accounting (CRUD) | Django Admin: `is_staff=True`; REST API: role in URL workspace | `view`/`add`/`change`/`delete` | Accounting models are global (not workspace-scoped); no role covers an accounting model, so only superusers and, for report data, the service account reach them |
+| UC-ACC-* Accounting (CRUD) | Django Admin: `is_staff=True`; REST API: role in URL workspace | `view`/`add`/`change`/`delete` | Accounting models are workspace-scoped; roles Admin and Accounting cover them (REQ-0053, row «Buchhaltung»); the service account reads report data |
 | UC-UEX-* User Extensions (Admin) | Django Admin: `is_staff=True`, role `admin` | Standard model permissions | No REST write endpoints exist; all mutations are Admin-only; `WorkspaceScopedModelAdmin` scopes change-lists to active workspace |
 
 ## Access Control on Interfaces

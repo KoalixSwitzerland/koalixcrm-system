@@ -100,7 +100,7 @@ flowchart TD
 | is_product_inventory_activa | boolean | Flag for inventory accounts |
 | is_a_customer_payment_account | boolean | Flag for customer payment accounts |
 
-**Note:** Account records are not workspace-scoped (`OptionAccount` does not use `WorkspaceScopedModelAdmin`).
+**Note:** The list shows the accounts of the active workspace.
 
 ---
 
@@ -118,7 +118,7 @@ flowchart TD
 
 **Admin Actions:** `create_balance_sheet_pdf`, `create_profit_loss_statement_pdf` (queue `PDFExportProcess` rows).
 
-**Note:** `OptionAccountingPeriod` is not workspace-scoped.
+**Note:** The list shows the periods of the active workspace; the booking inline is read-only.
 
 ---
 
@@ -132,7 +132,7 @@ flowchart TD
 
 **Form Fields:** `from_account`, `to_account`, `amount`, `booking_date`, `staff`, `description`, `booking_reference`, `accounting_period`.
 
-**Note:** `OptionBooking` is not workspace-scoped.
+**Note:** The list shows the bookings of the active workspace; a booking with a document reference is read-only.
 
 ---
 

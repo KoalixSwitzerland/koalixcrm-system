@@ -207,7 +207,7 @@ flowchart TD
 | CreditNote / PurchaseOrder / DespatchAdvice / PaymentReminder | `/admin/contract_object_management/*/` | Commercial Documents | `is_staff`, workspace-scoped | Remaining commercial document types |
 | Register Payment Wizard | Admin action on Invoice | Commercial Documents | `is_staff` | Two-step payment booking form |
 | Exception Confirmation Wizard | Admin action on Quotation | Commercial Documents | `is_staff` | Confirmation page for exceptional state |
-| Account Change-List/Form | `/admin/accounting/account/` | Accounting | `is_staff` | Chart of accounts (not workspace-scoped) |
+| Account Change-List/Form | `/admin/accounting/account/` | Accounting | `is_staff` | Chart of accounts of the active workspace |
 | AccountingPeriod Change-List/Form | `/admin/accounting/accountingperiod/` | Accounting | `is_staff` | Fiscal period definitions; PDF export actions |
 | Booking Change-List/Form | `/admin/accounting/booking/` | Accounting | `is_staff` | Double-entry booking records |
 | ProductCategory Change-List/Form | `/admin/accounting/productcategory/` | Accounting | `is_staff` | Product categories with P&L account links |

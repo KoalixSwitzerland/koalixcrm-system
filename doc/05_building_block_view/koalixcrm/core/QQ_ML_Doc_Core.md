@@ -13,8 +13,9 @@ provides four cross-cutting capabilities that all other applications depend on:
 2. **Role-Based Access Control (RBAC)** — the `RoleInWorkspace` model and the `access` module
    implement workspace-level permission grants, mapping Django auth `Group` memberships to named
    roles within a workspace.
-3. **Shared lookup tables** — `Currency`, `CurrencyTransform`, `Tax`, `Unit`, and `UnitTransform`
-   are platform-wide reference data consumed by all other applications.
+3. **Shared lookup tables** — `Currency`, `CurrencyTransform`, `Unit`, and `UnitTransform`
+   are platform-wide reference data consumed by all other applications. `Tax` is consumed by them as
+   well, but every tax rate belongs to one workspace.
 4. **Asynchronous PDF export infrastructure** — the `PDFExportProcess` model, the signal handler,
    and the swappable dispatcher form the pipeline through which any application can request
    FOP-based PDF generation without coupling to the transport layer.

@@ -40,18 +40,19 @@ at `/admin/djangouserextension/<templatetype>/`
 ### UC-UEX-01 Purpose
 
 Upload and manage the XSL stylesheet, Apache FOP configuration file, and logo for each of
-the 10 document types supported by the system. Optionally attach free-text `InlineTextParagraph`
+the 11 document types supported by the system. Optionally attach free-text `InlineTextParagraph`
 blocks (header text, footer text) to a template. A `DocumentTemplate` record provides the
 PDF Export Service with the file-storage path it needs to retrieve the XSL file and
 produce the rendered PDF.
 
-The 10 template subtypes and their admin routes are:
+The 11 template subtypes and their admin routes are:
 
 | Subtype | Admin route |
 |---|---|
 | `InvoiceTemplate` | `/admin/djangouserextension/invoicetemplate/` |
 | `QuotationTemplate` | `/admin/djangouserextension/quotationtemplate/` |
 | `DespatchAdviceTemplate` | `/admin/djangouserextension/despatchadvicetemplate/` |
+| `CreditNoteTemplate` | `/admin/djangouserextension/creditnotetemplate/` |
 | `PaymentReminderTemplate` | `/admin/djangouserextension/paymentremindertemplate/` |
 | `PurchaseOrderTemplate` | `/admin/djangouserextension/purchaseordertemplate/` |
 | `SalesOrderTemplate` | `/admin/djangouserextension/salesordertemplate/` |
@@ -192,7 +193,7 @@ is a prerequisite for enabling PDF generation in all parts of the system.
 - The actor is authenticated as a Django staff user (`is_staff=True`).
 - The active workspace is selected.
 - At least one `DocumentTemplate` subtype record exists for each slot that will be
-  populated (all 10 slots are optional FK fields; a partially populated set is valid
+  populated (all 11 slots are optional FK fields; a partially populated set is valid
   but PDF generation will fail for the missing document types).
 
 ### UC-UEX-02 Main Flow
@@ -225,7 +226,7 @@ sequenceDiagram
     Admin->>Admin: Select template for each document type slot
     Admin->>DjangoAdmin: POST (title, invoice_template, quotation_template, ... work_report_template)
     DjangoAdmin->>TemplateSetAdmin: ModelAdmin.save_model()
-    TemplateSetAdmin->>DB: INSERT templateset with 10 FK values
+    TemplateSetAdmin->>DB: INSERT templateset with 11 FK values
     DB-->>TemplateSetAdmin: new ID
     TemplateSetAdmin-->>Admin: Redirect to change-list (columns: id, title)
 ```
@@ -241,13 +242,16 @@ sequenceDiagram
 - **Delete:** The system refuses the deletion of a `TemplateSet` while a commercial
   document, `Contract`, `Project` or `UserExtension` refers to it
   ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
-- **Partial set:** Not all 10 template slots must be filled. Rendering a document
+- **Partial set:** Not all 11 template slots must be filled. Rendering a document
   type whose template slot is null will fail at PDF generation time; the system
   should surface an error at that point rather than at `TemplateSet` save time.
+- **Credit notes:** A new credit note takes its template from the credit note slot of the contract's set; with an
+  empty slot the credit note has no template and the user chooses one before printing
+  ([REQ-0058](../01_introduction_and_goals/requirements/REQ-0058.md)).
 
 ### UC-UEX-02 Postconditions
 
-- A `TemplateSet` row exists in the database with a `title` and up to 10 FK
+- A `TemplateSet` row exists in the database with a `title` and up to 11 FK
   references to `DocumentTemplate` subtype records.
 - `Contract`, `Project`, and `UserExtension` FK dropdowns for `default_template_set`
   now include this `TemplateSet` as a selectable option.
@@ -256,7 +260,7 @@ sequenceDiagram
 
 > Cross-reference: see `QQ_SD_Configuration.md` (not yet produced).
 
-- The list of 10 FK slots is fixed by the `TemplateSet` model definition in
+- The list of 11 FK slots is fixed by the `TemplateSet` model definition in
   `djangoUserExtension/models.py`. Adding a new document type requires a model
   migration and a corresponding FK field on `TemplateSet`.
 - The change-list `list_display` is `(id, title)` and `list_filter` covers

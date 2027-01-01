@@ -126,6 +126,8 @@ Use case identifiers and names link to the domain use-case files.
 | UC-ACC-07 Generate P&L Statement PDF | X | | | | X | | | X | | T |
 | UC-ACC-08 Register Invoice in Accounting | X | | X | | X | | | | | |
 | UC-ACC-09 Register Payment in Accounting | X | | X | | X | | | | | |
+| UC-ACC-10 Register Credit Note in Accounting | X | | X | | X | | | | | |
+| UC-ACC-11 Register Refund of a Credit Note | X | | X | | X | | | | | |
 | **Reporting & Export** ([ReportingExport](QQ_SD_Use_Case_ReportingExport.md)) | | | | | | | | | | |
 | UC-REP-01 Manage Projects and Tasks | X | X | | | | X | | X | | |
 | UC-REP-02 Record Work (Formset Screen) | X | | | | | X | | X | | |
@@ -196,6 +198,8 @@ interface). **C** = consumed (use case calls this interface during execution).
 | UC-ACC-07 Generate P&L Statement PDF | E | | | | E | | E | | | C | |
 | UC-ACC-08 Register Invoice in Accounting | | | | | | | E | | | | |
 | UC-ACC-09 Register Payment in Accounting | | | | | | | E | | | | |
+| UC-ACC-10 Register Credit Note in Accounting | | | | | | | E | | | | |
+| UC-ACC-11 Register Refund of a Credit Note | | | | | | | E | | | | |
 | **Reporting & Export** | | | | | | | | | | | |
 | UC-REP-01 Manage Projects and Tasks | | | | | | E | E | | | | |
 | UC-REP-02 Record Work (Formset Screen) | | | | | | C | E | | | | |
@@ -269,23 +273,23 @@ Rows are components. **P** = provides / exposes this interface. **C** = consumes
 
 | Metric | Value |
 |---|---|
-| Total use cases | 52 |
+| Total use cases | 54 |
 | Total components | 10 |
 | Total interfaces | 11 |
-| Use cases with at least one component allocated | 52 (100 %) |
+| Use cases with at least one component allocated | 54 (100 %) |
 | Components allocated to at least one use case | 10 (100 %) |
 | Interfaces allocated to at least one component | 11 (100 %) |
 
 ### Component Coverage Detail
 
-| Component | Use Cases Involving This Component | Count | % of 52 |
+| Component | Use Cases Involving This Component | Count | % of 54 |
 |---|---|---|---|
-| `core` | All 52 use cases | 52 | 100 % |
-| `djuserext` | UC-WA-06, UC-CS-01–04, UC-CS-07, UC-ACC-02, UC-ACC-06–07, UC-REP-01–02, UC-REP-04, UC-REP-06–08, UC-UEX-01–06 | 22 | 42 % |
-| `contacts` | UC-CON-01–07, UC-PP-02–03, UC-CS-01–04, UC-CS-07–08, UC-REP-01, UC-UEX-01, UC-UEX-04, UC-UEX-06 | 18 | 35 % |
-| `contracts` | UC-CS-01–08, UC-ACC-08–09, UC-REP-08 | 11 | 21 % |
+| `core` | All 54 use cases | 54 | 100 % |
+| `djuserext` | UC-WA-06, UC-CS-01–04, UC-CS-07, UC-ACC-02, UC-ACC-06–07, UC-REP-01–02, UC-REP-04, UC-REP-06–08, UC-UEX-01–06 | 22 | 41 % |
+| `contacts` | UC-CON-01–07, UC-PP-02–03, UC-CS-01–04, UC-CS-07–08, UC-REP-01, UC-UEX-01, UC-UEX-04, UC-UEX-06 | 18 | 33 % |
+| `contracts` | UC-CS-01–08, UC-ACC-08–11, UC-REP-08 | 13 | 24 % |
 | `reporting` | UC-REP-01–09 | 9 | 17 % |
-| `accounting` | UC-PP-06, UC-CS-05–06, UC-ACC-01–09 | 13 | 25 % |
+| `accounting` | UC-PP-06, UC-CS-05–06, UC-ACC-01–11 | 15 | 28 % |
 | `products` | UC-PP-01–03, UC-PP-05–06, UC-CS-02–04, UC-CS-07, UC-ACC-04 | 9 | 17 % |
 | `auth-pkg` | UC-WA-01–02, UC-WA-08 | 3 | 6 % |
 | `celery` | UC-ACC-06–07, UC-REP-06–08 (triggered asynchronously) | 5 | 10 % |
@@ -295,7 +299,7 @@ Rows are components. **P** = provides / exposes this interface. **C** = consumes
 
 | Component | Participation | Note |
 |---|---|---|
-| `core` | 100 % (52 / 52) | Every use case passes through `core` because `WorkspaceScopedModel`, `WorkspaceContextMiddleware`, `PDFExportProcess`, and shared lookup models (Currency, Tax, Unit) are infrastructure elements used by all other apps. `core` also hosts the `PDFExportProcess` Admin screen and the management commands referenced by two use cases. High coupling here reflects intentional infrastructure role, not design instability. |
+| `core` | 100 % (54 / 54) | Every use case passes through `core` because `WorkspaceScopedModel`, `WorkspaceContextMiddleware`, `PDFExportProcess`, and shared lookup models (Currency, Tax, Unit) are infrastructure elements used by all other apps. `core` also hosts the `PDFExportProcess` Admin screen and the management commands referenced by two use cases. High coupling here reflects intentional infrastructure role, not design instability. |
 
 ### Orphan Components
 
@@ -306,7 +310,7 @@ it would become a genuine orphan with respect to the remaining use-case set.
 
 ### Unallocated Use Cases
 
-No unallocated use cases were found. All 52 use cases have at least one component allocated.
+No unallocated use cases were found. All 54 use cases have at least one component allocated.
 
 ### Interface Coverage Summary
 
@@ -352,11 +356,8 @@ Celery worker is a documented actor.
    in the Component to Interface matrix where `djuserext` is shown as a consumer of `REST-core`
    rather than a provider.
 
-5. **`accounting` models are not workspace-scoped.** The `accounting` app's models (`Account`,
-   `AccountingPeriod`, `Booking`) are global records. The URL path carries a `<workspace_id>`
-   segment for routing consistency, but the data is not filtered by workspace. This is a noted
-   structural discrepancy documented in
-   [QQ_SD_Use_Case_Accounting.md](QQ_SD_Use_Case_Accounting.md).
+5. **`accounting` models are workspace-scoped.** Lists, choices, sums and reports cover the active workspace
+   only ([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md)).
 
 ---
 
