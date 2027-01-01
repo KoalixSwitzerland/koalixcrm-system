@@ -374,7 +374,7 @@ The `accounting` domain is workspace-scoped as well
 |------|-------------|
 | A staff user without a role in any workspace sees no workspace-scoped record in the admin; a withdrawn role takes effect on the next request | [REQ-0028](../01_introduction_and_goals/requirements/REQ-0028.md) |
 | A record of another workspace is not found on a detail route and is a field error in a write; the backend determines workspace and scope | [REQ-0052](../01_introduction_and_goals/requirements/REQ-0052.md) |
-| Master data shared by all workspaces (units, taxes, currencies, classifications and nodes, movement reason codes, `GLOBAL` attribute definitions and groups) is readable with the model right and written only by superusers | [REQ-0051](../01_introduction_and_goals/requirements/REQ-0051.md) |
+| Master data shared by all workspaces (units, currencies, classifications and nodes, movement reason codes, `GLOBAL` attribute definitions and groups) is readable with the model right and written only by superusers | [REQ-0051](../01_introduction_and_goals/requirements/REQ-0051.md) |
 | Records that others rely on cannot be deleted; users and workspaces with data are deactivated | [REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md) |
 
 ## Access Control Influence on Use Cases

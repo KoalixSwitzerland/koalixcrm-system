@@ -5,7 +5,7 @@ date: 2026-12-31
 decision-makers: Product Owner KoalixCRM, dev-kxcrm-architect
 jira:
 conforms-to: ORG-BE-ADR-0013 (im Umfang von ADR-0028)
-addresses: REQ-0050, REQ-0053, REQ-0055, REQ-0056, REQ-0057
+addresses: REQ-0050, REQ-0053, REQ-0055, REQ-0056, REQ-0057, REQ-0059
 ---
 
 # Buchhaltung je Workspace: Workspace-Bindung, Belegbezug, Buchungslogik in der optionalen App, Sperre in den Modellen
@@ -16,8 +16,10 @@ Dritte aus PyPI installierbar, mit und ohne die App `accounting`.
 
 ## Context and Problem Statement
 
-- Ein Workspace ist ein Mandant mit eigenem Kontenplan. Steuersätze sind gemeinsame Stammdaten, ihre Konten
-  gehören dem Workspace ([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md)).
+- Ein Workspace ist ein Mandant mit eigenem Kontenplan und eigenen Steuersätzen
+  ([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md),
+  [REQ-0059](../01_introduction_and_goals/requirements/REQ-0059.md)).
+- Umsatz und Steuer sind je Steuersatz aus den Buchungen ersichtlich, auch nach einer Satzänderung.
 - Die App `accounting` ist optional. `core`, `contracts` und `products` kennen ihre Modelle nicht.
 - Ein Beleg ist ganz oder gar nicht und genau einmal gebucht; ein gebuchter Beleg und seine Buchungen sind
   unveränderlich ([REQ-0056](../01_introduction_and_goals/requirements/REQ-0056.md),
@@ -65,6 +67,15 @@ Wo stehen Workspace, Belegbezug, Buchungswährung, Buchungslogik und Sperren?
 - **Eigenes Modell in `accounting`, eine Zeile je Workspace** (gewählt).
 - **Feld an `core.Workspace`** — rejected: `Workspace` pflegt ausschliesslich ein Superuser (REQ-0053 AC-3),
   die Währung legt die Buchhaltung fest; die Unveränderlichkeit hängt an Buchungen, die `core` nicht kennt.
+
+**Steuersatz einer Buchung**
+
+- **Verweis auf den Steuersatz, der ab der ersten Buchung unveränderlich ist** (gewählt).
+- **Prozentwert an der Buchung kopieren** — rejected: eine zweite Quelle neben dem Steuersatz; zwei Sätze mit
+  gleichem Prozentwert (befreit, Export) sind nicht unterscheidbar.
+- **Ein Steuerkonto je Satz, ohne Verweis** — rejected: trennt die Steuer, nicht den Umsatz.
+- **Gemeinsamer Steuersatz aller Workspaces** — rejected: Die Buchung eines Mandanten sperrt den Steuersatz aller
+  anderen.
 
 **Schutz vor gleichzeitigem Buchen**
 
@@ -181,9 +192,10 @@ flowchart LR
     Löschen der Zeile verweigert. Das erstmalige Festlegen ist immer möglich.
 17. **Steuersatz ohne Buchhaltung.** `core.Tax` prüft keine Kontozuordnung und kennt `accounting` nicht. Eine
     fehlende Zuordnung weist erst das Buchen ab.
-18. **Zuordnung je Workspace.** Gepflegt wird sie auf der eigenen Admin-Seite mit dem Recht der Buchhaltung.
-    Das Inline auf der Steuersatz-Seite zeigt ausschliesslich die Zeile des aktiven Workspaces und bindet eine
-    neue Zeile an ihn. Ohne Änderungsrecht am Steuersatz ist die Seite samt Inline lesend.
+18. **Steuersatz je Workspace.** `core.Tax` erbt `WorkspaceScopedModel`. Die Migration gibt jedem Workspace jeden
+    bisher gemeinsamen Steuersatz: der erste behält den Datensatz, die übrigen erhalten Kopien, und Produkte und
+    Zuordnungen verweisen danach auf die ihres Workspaces. Die Zuordnung der Konten gehört zum Workspace des
+    Steuersatzes, gepflegt auf ihrer eigenen Seite und im Inline des Steuersatzes.
 
 ### E. Sperren
 
@@ -204,7 +216,8 @@ flowchart LR
     | Beleg | Ändern von Rabatt, Währung, gespeichertem Netto- und Steuerbetrag |
     | Gutschrift | zusätzlich Ändern von `issue_date` und `corrects_invoice` |
 
-    REST antwortet mit HTTP 409, an derselben zentralen Stelle wie beim Löschschutz.
+    REST antwortet mit HTTP 409, an derselben zentralen Stelle wie beim Löschschutz. Ein Empfänger in
+    `accounting` weist ebenso das Ändern eines Steuersatzes ab, auf den eine Buchung verweist.
 24. **Oberflächen folgen.** Das Positions-Inline bietet bei gebuchtem Beleg auch dem Superuser weder Anlegen
     noch Ändern noch Löschen; die Felder aus §23 sind schreibgeschützt.
 25. **Keine Neuberechnung.** Die Preisberechnung lässt einen gebuchten Beleg unverändert und meldet das.
@@ -221,11 +234,14 @@ flowchart LR
 28. **Gespeicherte Beträge.** Gebucht wird, was auf dem Beleg steht. `contracts` summiert Beträge und Steuern der
     Positionen, Belegrabatt und Rundung in einer Funktion ohne Schreibzugriff. Die Preisberechnung ermittelt
     damit die Totale, die Buchungsprüfung vergleicht sie mit den gespeicherten. Die Prüfung rechnet das Netto
-    aus Einzelpreis, Menge und Rabatt nach und nimmt die Steuer je Position, wie sie gespeichert ist; der
-    aktuelle Steuersatz bestimmt nur das Steuerkonto. Als Rundung gelten Abweichungen unter einem
+    aus Einzelpreis, Menge und Rabatt nach und nimmt die Steuer je Position, wie sie gespeichert ist. Als Rundung gelten Abweichungen unter einem
     Rundungsschritt der Währung zuzüglich eines halben Rappens je Positionssteuer. Nur bei Produkten mit
     Umrechnungsfaktor (Einheit, Währung, Parteigruppe) weicht auch der gespeicherte Einzelpreis bis zu einem
     halben Rappen je Einheit ab; dort gilt der gespeicherte Positionsbetrag.
+
+    Netto und Steuer sind je Steuersatz getrennt gebucht; jede Buchung verweist mit Löschschutz auf ihn. Die
+    Preisberechnung speichert den Steuersatz an der Position. Beim Buchen gilt er nur, wenn er die gespeicherte
+    Steuer ergibt, sonst der des Produkts, sonst der einzige passende des Workspaces, sonst Abweisung.
 29. **Ablauf einer Buchung.** Alles in einer Transaktion; jeder Verstoss bricht sie ab.
 
     ```mermaid
@@ -237,6 +253,7 @@ flowchart LR
         M->>DB: Belegzeile schreibend belegen
         M->>DB: Einstellung des Workspaces schreibend belegen
         M->>DB: «gebucht», Periode, Konten, Positionen lesen
+        M->>DB: Steuersätze des Workspaces schreibend belegen
         M->>M: prüfen und Anteile verteilen
         M->>DB: alle Buchungen schreiben
         M-->>A: Erfolg oder Grund
@@ -245,7 +262,7 @@ flowchart LR
 30. **Belegen durch Schreiben.** Eine Aktualisierung der Belegzeile ohne Wertänderung ist der erste
     Datenbankzugriff. Auf PostgreSQL sperrt sie die Zeile, auf SQLite die Datenbank bis zum Ende der
     Transaktion. Die Sperre aus §23 belegt den Beleg auf dieselbe Weise vor ihrer Prüfung, ebenso §16 die
-    Einstellung.
+    Einstellung und die Sperre des Steuersatzes diesen.
 31. **Jeder Beleg für sich.** Eine Aktion auf mehreren Belegen bucht je Beleg in eigener Transaktion.
 
 ## Why
@@ -265,6 +282,9 @@ flowchart LR
 - Good, because Rechnung, Gutschrift, Zahlung und Rückerstattung Prüfungen und Sperre teilen.
 - Good, because ein Workspace mit Buchhaltungsdaten nicht löschbar ist.
 - Bad, because `QuerySet.update`, `bulk_create` und rohes SQL die Empfänger aus §19 und §23 nicht auslösen.
+- Good, because eine spätere MWST-Abrechnung Umsatz und Steuer je Satz allein aus den Buchungen liest.
+- Bad, because jeder neue Workspace seine Steuersätze selbst anlegt.
+- Bad, because eine Satzänderung das Umstellen der Produkte auf den neuen Steuersatz verlangt.
 - Bad, because nach dem Upgrade kein Beleg buchbar ist, bis die Buchungswährung festgelegt ist.
 - Bad, because eine falsch gewählte erste Buchungswährung in einem Workspace mit Belegbuchungen aus 1.14.x nur ein
   Eingriff in die Datenbank korrigiert.
@@ -286,6 +306,7 @@ flowchart LR
 - Ein Test mit zwei Workspaces prüft Listen, Auswahlfelder, Referenzen, Summen und Berichte.
 - Ein Test prüft je Zeile der Tabellen in §4 und §11 die Migration, der Upgrade-Test zusätzlich den
   Belegbezug.
+- Ein Test prüft zwei Steuersätze auf demselben Konto, den Wechsel des Steuersatzes am Produkt und die Sperre.
 - Ein Test prüft beide Constraints und ihre Meldung in Admin und REST.
 - Ein Test prüft je Zeile aus §19 und §23 jeden Schreibweg, auch als Superuser.
 - Ein Test mit zwei gleichzeitigen Verbindungen prüft auf PostgreSQL und SQLite genau eine Buchung.

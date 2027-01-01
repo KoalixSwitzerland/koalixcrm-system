@@ -138,9 +138,9 @@ A product category names the profit account (type `E`) and the loss account (typ
 **Actor:** Accounting user
 
 **Interfaces:** Django Admin (`/admin/accounting/taxaccountassignment/`), inline on the tax change form
-(editable only for a user who may change the shared tax rate)
 
-Each workspace names, for each shared tax rate, an asset account and a liability account. Sales documents book the
+Each workspace names an asset account and a liability account for each of its tax rates
+([REQ-0059](../01_introduction_and_goals/requirements/REQ-0059.md)). Sales documents book the
 tax to the liability account ([REQ-0055](../01_introduction_and_goals/requirements/REQ-0055.md)).
 
 **Main flow**
@@ -151,11 +151,13 @@ tax to the liability account ([REQ-0055](../01_introduction_and_goals/requiremen
 **Alternative flows**
 
 - **Missing assignment:** The booking of a document with tax at this rate is rejected (UC-ACC-08).
+- **The rate changes:** The user creates a new tax rate with its accounts and assigns it to the products. Documents
+  calculated before keep their rate. A booked tax rate cannot be changed.
 
 **Behavioral Acceptance Criteria**
 
-- [ ] AC-1: The user maintains the assignment without the right to change the tax rate.
-- [ ] AC-2: The user sees and changes only the assignment of the active workspace.
+- [ ] AC-1: The user sees and changes only tax rates and assignments of the active workspace.
+- [ ] AC-2: The form of a booked tax rate shows its rate and name read-only and its accounts editable.
 
 ---
 
@@ -218,7 +220,8 @@ date ([REQ-0056](../01_introduction_and_goals/requirements/REQ-0056.md)).
 **Main flow**
 
 1. The user selects invoices and runs the action.
-2. The system books the net amount per profit account and the tax per tax account to the open interest account.
+2. The system books the net amount per profit account and tax rate, and the tax per tax rate, to the open interest
+   account. Each booking refers to its tax rate.
 3. The system reports the success.
 
 ```mermaid
@@ -226,8 +229,8 @@ flowchart TD
     A([Accounting user]) --> B[Run action on invoices]
     B --> C{All conditions met?}
     C -->|No| D[Message with invoice and reason, no booking]
-    C -->|Yes| E[(Net bookings per profit account)]
-    E --> F[(Tax bookings per tax account)]
+    C -->|Yes| E[(Net bookings per profit account and tax rate)]
+    E --> F[(Tax bookings per tax rate)]
     F --> G[Success message]
 ```
 
@@ -238,7 +241,10 @@ flowchart TD
   product to each of them and runs the action again.
 - **Totals do not match the positions:** The system rejects the invoice; the user recalculates and checks it before
   booking it.
-- **Tax rate changed since the calculation:** The system books the stored amounts, as printed on the invoice.
+- **The product has another tax rate since the calculation:** The system books the stored amounts, as printed on the
+  invoice, with the tax rate of the calculation.
+- **No tax rate gives the stored tax:** The system rejects the invoice and names the positions. The user gives the
+  product the tax rate the invoice was calculated with.
 - **Cancellation:** The user creates a credit note over all positions and books it (UC-ACC-10). A change of the
   invoice status books nothing.
 
@@ -289,7 +295,7 @@ flowchart TD
 
 1. The user selects credit notes and runs the action.
 2. The system books each credit note in reverse to an invoice: from the open interest account to the profit
-   accounts and tax accounts ([REQ-0056](../01_introduction_and_goals/requirements/REQ-0056.md)).
+   accounts and tax accounts, split by tax rate as in UC-ACC-08 ([REQ-0056](../01_introduction_and_goals/requirements/REQ-0056.md)).
 3. The system sets the status of each booked credit note to «Booked».
 
 **Alternative flows**
