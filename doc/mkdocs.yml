@@ -231,6 +231,7 @@ nav:
       - "ADR-0022": 09_architecture_decisions/0022-backend-architecture-org-binding.md
       - "ADR-0023": 09_architecture_decisions/0023-pagination-ordering-totality.md
       - "ADR-0026": 09_architecture_decisions/0026-safeguarded-upgrade-from-1-14.md
+      - "ADR-0027": 09_architecture_decisions/0027-price-calculation-on-write.md
       - "ADR-0028": 09_architecture_decisions/0028-role-permissions-per-workspace.md
       - "ADR-0029": 09_architecture_decisions/0029-accounting-per-workspace-and-document-booking.md
       - "Architecture Overview": 09_architecture_decisions/architecture_overview.md
