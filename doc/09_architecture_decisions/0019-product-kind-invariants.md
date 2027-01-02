@@ -84,7 +84,7 @@ für diesen kind-Wert ignoriert wird.
 | `BillOfMaterials` (1:1, ADR-0006)                           | Verboten  | Verboten     | Erlaubt           | Erlaubt   | Verboten     |
 | `ProductionOrder` (ADR-0014)                                | Verboten  | Verboten     | Erlaubt           | Erlaubt   | Verboten     |
 | `kit_mode` (additives Feld auf `Product`, ADR-0014)         | Nicht ausgewertet | Nicht ausgewertet | Nicht ausgewertet | Erlaubt | Nicht ausgewertet |
-| `tracking_mode` (additives Feld auf `Product`, ADR-0009)    | Nur `NONE` | Erlaubt     | Erlaubt           | Erlaubt   | Erlaubt      |
+| `tracking_mode` (Feld auf `ProductVariant`, ADR-0009)       | Nur `NONE` | Erlaubt     | Erlaubt           | Erlaubt   | Erlaubt      |
 | `OnHandRecord` / `StockMovement` / `SerialUnit` / `Batch`   | Verboten  | Erlaubt      | Erlaubt           | Erlaubt   | Erlaubt      |
 | `ProductVariant` (ADR-0003)                                 | Erlaubt   | Erlaubt      | Erlaubt           | Erlaubt   | Erlaubt      |
 | `ProductFamily` (ADR-0003)                                  | Erlaubt   | Erlaubt      | Erlaubt           | Erlaubt   | Erlaubt      |
@@ -122,7 +122,7 @@ eines dieser Elemente angelegt wurde, setzt `ProductKindPolicy` das `kind`-Feld 
 - ein `BillOfMaterials`-Eintrag für dieses Produkt,
 - ein `ProductionOrder`-Eintrag, der dieses Produkt referenziert,
 - mindestens eine Lagertatsache: `StockMovement`-, `SerialUnit`-, `Batch`- oder
-  `OnHandRecord`-Zeile mit FK auf dieses Produkt,
+  `OnHandRecord`-Zeile zu einer Variante dieses Produkts,
 - ein gesetzter (nicht-Defaultwert) `kit_mode` auf diesem Produkt,
 - ein Attributwert in einem kind-gebundenen `AttributeSet` (ADR-0004) für dieses Produkt
   — d. h. ein `AttributeSet`, das `kind` als Achse verwendet und dessen Attribute ausschließlich
@@ -215,8 +215,8 @@ kind-agnostisch gemäß diesem ADR.
 `kind = SERVICE`. Dieses ADR übernimmt diese Einschränkung als Zeile der Gating-Matrix und
 erhebt sie zur `ProductKindPolicy`-Regel.
 
-**ADR-0009 (Lager-Domänen-Backbone):** Definiert `tracking_mode` als additives Feld auf
-`Product`. Dieses ADR legt fest, dass `tracking_mode` für `kind = SERVICE` ausschließlich `NONE`
+**ADR-0009 (Lager-Domänen-Backbone):** Definiert `tracking_mode` auf
+`ProductVariant`. Dieses ADR legt fest, dass `tracking_mode` für `kind = SERVICE` ausschließlich `NONE`
 sein darf und dass Lagerentitäten für `SERVICE` vollständig verboten sind.
 
 **ADR-0012 (Lebenszeit, Charge, Los und Seriennummer):** `SerialUnit`- und `Batch`-Einträge
@@ -228,6 +228,7 @@ sind Lagertatsachen im Sperr-Set dieses ADR; ihr Vorhandensein sperrt den kind-W
 autoritative Quelle für den erweiterten BOM-Geltungsbereich.
 
 ## Changelog
+- 2027-01-01: `tracking_mode` und Lagertatsachen des Sperr-Sets an der `ProductVariant`.
 - 2026-07-04: Ratifiziert (Status: Proposed → Accepted). Validiert durch UC-0011/UC-0012, deren
   Hauptabläufe das `kind`-Gating (Alternativablauf C, UC-0012) und die `ProductKindPolicy`
   durchlaufen.

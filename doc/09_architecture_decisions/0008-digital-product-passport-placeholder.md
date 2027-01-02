@@ -51,7 +51,7 @@ der Wahrheit lesen und nicht mit dem tatsächlichen Ereignis-Log divergieren kö
   werden.
 - Der JSONB-Block ist flexibel genug, um verschiedene Kategorien-Schemata parallel aufzunehmen,
   bis ein strukturiertes ADR die endgültige Form festlegt.
-- GS1 GTIN in `Product.gtin` (ADR-0003) dient bereits als globaler Produktidentifikator für
+- GS1 GTIN in `ProductVariant.gtin` (ADR-0021) dient bereits als globaler Produktidentifikator für
   DPP-Export und GDSN-Integration.
 
 ### Negative
@@ -102,7 +102,7 @@ Next.js-Frontend (ADR-0002) bleibt die einzige Kommunikationsbrücke.
 | Standard                                      | Verwendung im Modell                                                            |
 |-----------------------------------------------|---------------------------------------------------------------------------------|
 | EU Digital Product Passport (Verordnung 2024/1781 und delegierte Rechtsakte) | `ProductPassport` JSONB-Vorhalter; Struktur durch Folge-ADR |
-| GS1 GTIN                                      | `Product.gtin` (ADR-0003) als globaler Identifikator für DPP-Export und GDSN   |
+| GS1 GTIN                                      | `ProductVariant.gtin` (ADR-0021) als globaler Identifikator für DPP-Export und GDSN   |
 
 ---
 
@@ -115,7 +115,7 @@ Next.js-Frontend (ADR-0002) bleibt die einzige Kommunikationsbrücke.
 keine direkte Modell-Referenz im Frontend.
 
 **ADR-0003 (Produkt-Katalog-Backbone):** `ProductPassport` trägt einen 1:1-FK auf `Product`.
-`Product.gtin` (ADR-0003) dient als globaler Identifikator für DPP-Export.
+`ProductVariant.gtin` (ADR-0021) dient als globaler Identifikator für DPP-Export.
 
 **ADR-0011 (Lager- und Lebenszyklus-Ereignis-Log):** Strukturierte DPP-Felder entstehen als
 Projektion über den Ereignis-Log; `StockMovement`-Events mit Lifecycle-Businesssteps
@@ -126,6 +126,7 @@ Projektion über den Ereignis-Log; `StockMovement`-Events mit Lifecycle-Business
 in ADR-0015 definierten Unit-History-Abfrage.
 
 ## Changelog
+- 2027-01-01: Die GTIN liegt an der `ProductVariant`.
 - 2026-05-03: Erstentscheidung. Herausgelöst aus dem vormaligen omnibus ADR-0003
   (Produkt-Katalog-Domänenmodell).
 - 2026-05-03: `passport_data`-Semantik präzisiert: strukturierte DPP-Felder entstehen als

@@ -35,11 +35,11 @@ Der Happy Path als Geschäftsablauf, ohne Anmeldung und ohne API-Details:
 ```mermaid
 flowchart TD
     A[Produkt- oder Stellplatz-Barcode scannen] --> B[Identifier auflösen#59; ProductVariant,<br/>Stellplatz und qty_on_hand anzeigen]
-    B --> C[Entnommene Menge eingeben#59;<br/>StockMovement #quot;picking#quot; buchen]
+    B --> C[Entnommene Menge und Einheit eingeben#59;<br/>StockMovement #quot;picking#quot; buchen]
     C --> D[Tatsächliche Restmenge am Stellplatz eingeben]
     D --> E{Restmenge stimmt mit<br/>erwarteter Restmenge überein?}
     E -->|Ja| F[Bestandsbestätigung: kein Unterschied]
-    E -->|Nein| G[Korrektur-StockMovement #quot;inventorying#quot;<br/>buchen und Abweichung bestätigen]
+    E -->|Nein| G[Korrektur-StockMovement #quot;adjustment#quot;<br/>buchen und Abweichung bestätigen]
 ```
 
 ```mermaid
@@ -56,9 +56,9 @@ sequenceDiagram
     DB-->>BE: ProductVariant + Location + qty_on_hand (je OnHandRecord-Zeile)
     BE-->>FE: 200 OK — aufgelöster Identifier-Typ,<br/>Produktvariante, Stellplatz, aktuelle qty_on_hand
     FE->>LM: Produktvariante und Stellplatz anzeigen#59;<br/>Eingabefeld für entnommene Menge einblenden
-    LM->>FE: Entnommene Menge eingeben
+    LM->>FE: Entnommene Menge und Einheit eingeben
     FE->>BE: POST /api/stock/movements/<br/>{event_type: OBJECT_EVENT,<br/>business_step: picking,<br/>product_variant: #lt;id#gt;, source_location: #lt;location_id#gt;,<br/>qty: #lt;entnommen#gt;, uom: #lt;id#gt;,<br/>idempotency_key: #lt;UUID#gt;}
-    BE->>DB: INSERT StockMovement<br/>{business_step=picking, qty=#lt;entnommen#gt;,<br/>product_variant=#lt;id#gt;, source_location=#lt;Stellplatz#gt;,<br/>occurred_at=jetzt, disposition=null}#59;<br/>synchrones UPDATE StockBalance<br/>(qty_on_hand -= #lt;entnommen#gt;#59; ADR-0011)
+    BE->>DB: INSERT StockMovement<br/>{business_step=picking, qty=#lt;entnommen#gt;, qty_base=#lt;umgerechnet#gt;,<br/>product_variant=#lt;id#gt;, source_location=#lt;Stellplatz#gt;,<br/>occurred_at=jetzt, disposition=null}#59;<br/>synchrones UPDATE StockBalance<br/>(qty_on_hand -= #lt;qty_base#gt;#59; ADR-0011)
     DB-->>BE: StockMovement-ID, neue qty_on_hand
     BE-->>FE: 201 Created — Picking-Event gespeichert#59;<br/>neue qty_on_hand am Stellplatz
     FE->>LM: Bestätigung der Entnahme#59;<br/>Eingabefeld für Restmenge am Stellplatz anzeigen
@@ -71,7 +71,7 @@ sequenceDiagram
         BE-->>FE: 200 OK — keine Korrektur erforderlich#59;<br/>Audit-Trail vollständig (1 StockMovement)
         FE->>LM: Bestandsbestätigung: kein Unterschied
     else Restmenge weicht ab (confirmed_qty ≠ erwartete_Restmenge)
-        BE->>DB: INSERT StockMovement<br/>{business_step=inventorying,<br/>reason_code=cycle_count_discrepancy,<br/>qty=#lt;delta: confirmed_qty - erwartete_Restmenge#gt;,<br/>product_variant=#lt;id#gt;, source_location=#lt;Stellplatz#gt;,<br/>occurred_at=jetzt, disposition=null}#59;<br/>synchrones UPDATE StockBalance (ADR-0011)
+        BE->>DB: INSERT StockMovement<br/>{business_step=adjustment,<br/>reason_code=cycle_count_discrepancy,<br/>qty=#lt;Betrag des Deltas#gt;,<br/>product_variant=#lt;id#gt;, source_location (Fehlbestand)<br/>oder destination_location (Überbestand),<br/>occurred_at=jetzt, disposition=null}#59;<br/>synchrones UPDATE StockBalance (ADR-0011)
         DB-->>BE: Korrektur-StockMovement-ID
         BE-->>FE: 201 Created — Zykluszählung mit<br/>Korrekturbuchung gespeichert#59;<br/>2 StockMovement-Zeilen im Audit-Trail
         FE->>LM: Bestandsbestätigung: Abweichung<br/>begründet und korrigiert anzeigen
@@ -82,14 +82,14 @@ sequenceDiagram
 
 ## Alternativablauf A: Scan nicht auflösbar
 
-- Das Backend findet für den gescannten Identifier keinen Treffer im aktiven Workspace (weder über `ProductVariant.gtin` noch über `Location.external_ref` noch über `SerialUnit.global_uid`).
+- Das Backend findet für den gescannten Identifier keinen Treffer im aktiven Workspace (weder über `ProductVariant.sku` noch über `ProductVariant.gtin` noch über `Location.external_ref` noch über `SerialUnit.global_uid`).
 - Das Backend antwortet mit HTTP 404 und benennt, welcher Identifier-Typ erkannt wurde (GTIN-Format erkannt, aber keine passende Produktvariante; `external_ref`-Format erkannt, aber kein passender Stellplatz; unbekanntes Format).
 - Das Frontend zeigt eine Fehlermeldung mit dem erkannten Identifier-Typ, damit der Lagermitarbeiter den Scan überprüfen oder manuell suchen kann.
 
 ## Alternativablauf B: Mengeneingabe überschreitet verfügbaren Bestand
 
 - Der Lagermitarbeiter gibt eine entnommene Menge ein, die größer ist als die aktuelle `qty_on_hand` am Stellplatz.
-- Das Backend gibt eine Warnung mit HTTP 422 zurück und nennt die verfügbare Menge.
+- Das Backend gibt eine Warnung mit HTTP 400 zurück und nennt die verfügbare Menge.
 - Das Frontend zeigt die Warnung; der Lagermitarbeiter bestätigt die Eingabe explizit (erzwungene Korrektur) oder passt die Menge an.
 - Wird die Eingabe explizit bestätigt, bucht das Backend die Entnahme dennoch und setzt `qty_on_hand` auf 0 (kein Negativbestand); ein `StockMovement` mit `reason_code = quantity_exceeded` wird gespeichert.
 
@@ -99,12 +99,17 @@ sequenceDiagram
 - Das Backend lehnt die Anfrage mit HTTP 400 ab.
 - Das Frontend zeigt eine Eingabevalidierungsfehlermeldung; die Zykluszählung wird nicht gespeichert.
 
+## Alternativablauf D: Umrechnung fehlt
+
+- Der Lagermitarbeiter gibt die Menge in einer Einheit an, für die das Produkt keine Umrechnung in die Basiseinheit hat ([REQ-0021](../01_introduction_and_goals/requirements/REQ-0021.md) AC-8).
+- Das Backend antwortet mit HTTP 400 auf dem Feld `uom`; es entsteht keine Buchung.
+
 ---
 
 ## Nachbedingungen
 
 - Für die entnommene Menge existiert im `StockMovement`-Log genau ein unveränderlicher Eintrag mit `business_step = picking`, `qty = <entnommen>`, der aufgelösten `ProductVariant` und dem Quell-Stellplatz.
-- Hat der Lagermitarbeiter eine abweichende Restmenge bestätigt, existiert ein zweiter unveränderlicher `StockMovement`-Eintrag mit `business_step = inventorying`, `reason_code = cycle_count_discrepancy` und `qty = <delta>`.
+- Hat der Lagermitarbeiter eine abweichende Restmenge bestätigt, existiert ein zweiter unveränderlicher `StockMovement`-Eintrag mit `business_step = adjustment`, `reason_code = cycle_count_discrepancy` und `qty = <Betrag des Deltas>`.
 - Hat der Lagermitarbeiter keine Abweichung festgestellt, existiert kein zweiter `StockMovement`-Eintrag für diesen Vorgang.
 - `StockBalance.qty_on_hand` am betroffenen Stellplatz spiegelt den korrigierten Bestand nach beiden Buchungen wider.
 - Beide `StockMovement`-Zeilen sind nach dem Schreiben unveränderlich ([ADR-0011](../09_architecture_decisions/0011-stock-movements-and-event-log.md): „Zeilen werden nach dem Schreiben nicht mehr geändert oder gelöscht").
@@ -115,7 +120,7 @@ sequenceDiagram
 
 ### BAC-1: Scan-Variante GTIN (Produkt-Barcode)
 
-- [ ] Das Backend löst einen Scan, dessen Wert dem Muster einer GS1-GTIN entspricht, gegen `ProductVariant.gtin` auf ([ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md): „`gtin` | `ProductVariant` | GTIN ist die handelsseitige Einheiten-ID") und gibt die passende `ProductVariant` mit all ihren `OnHandRecord`-Standorten zurück.
+- [ ] Das Backend löst einen Scan, dessen Wert dem Muster einer GS1-GTIN entspricht, gegen `ProductVariant.gtin` auf ([ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md): „`gtin` | `ProductVariant` | GTIN ist die handelsseitige Einheiten-ID") und gibt die passende `ProductVariant` mit all ihren `OnHandRecord`-Standorten zurück; jede Schreibweise der GTIN mit 8, 12, 13 oder 14 Stellen führt zum selben Treffer ([REQ-0026](../01_introduction_and_goals/requirements/REQ-0026.md) AC-1).
 - [ ] Die Antwort benennt `identifier_type = "GTIN"`, damit das Frontend den aufgelösten Typ anzeigen kann.
 
 ### BAC-2: Scan-Variante Location.external_ref (Stellplatz-Barcode)
@@ -136,7 +141,7 @@ sequenceDiagram
 
 ### BAC-5: Buchung des Korrektur-Events bei Abweichung
 
-- [ ] Weicht die bestätigte Restmenge von der erwarteten Restmenge ab, schreibt das Backend einen zweiten `StockMovement`-Eintrag mit `business_step = inventorying`, `reason_code = cycle_count_discrepancy` und `qty = confirmed_qty − erwartete_Restmenge`.
+- [ ] Weicht die bestätigte Restmenge von der erwarteten Restmenge ab, schreibt das Backend einen zweiten `StockMovement`-Eintrag mit `business_step = adjustment`, `reason_code = cycle_count_discrepancy` und `qty = |confirmed_qty − erwartete_Restmenge|`; ein Fehlbestand trägt den Stellplatz als `source_location`, ein Überbestand als `destination_location` ([REQ-0021](../01_introduction_and_goals/requirements/REQ-0021.md) AC-7).
 - [ ] Das Backend korrigiert `StockBalance.qty_on_hand` um den Delta-Wert synchron im selben Transaktion.
 
 ### BAC-6: KEIN zusätzliches Event bei Übereinstimmung
@@ -154,13 +159,11 @@ sequenceDiagram
 - [ ] Das Backend löst Scans ausschließlich gegen `ProductVariant`, `Location` und `SerialUnit`-Einträge des aktiven Workspace auf ([ADR-0001](../09_architecture_decisions/0001-contact-and-party-data-model.md): „Tenant-owned data inherits `WorkspaceScopedModel` and is filtered by `request.active_workspace`").
 - [ ] Alle erzeugten `StockMovement`-Einträge gehören dem aktiven Workspace an.
 
----
+### BAC-9: Einheit der Entnahme
 
-## Architectural gaps surfaced
-
-Der Scan-Auflösungsmechanismus (Identifier Registry) über mehrere Identifier-Typen hinweg (GTIN, `external_ref`, `global_uid`) ist als eigenständige Komponente nicht in einem bestehenden ADR spezifiziert. Die vorliegende Auflösungslogik ist in diesem Use Case als Applikationsverhalten beschrieben; die architektonische Entscheidung, ob eine dedizierte Identifier-Registry-Entität oder eine reine Suchfunktion im Endpunkt angemessen ist, obliegt `kxcrm-architect`. Diese Lücke ist in `open_questions.md` als [OQ-0016](../11_risks_and_technical_debt/open_questions.md) erfasst.
-
-Der `business_step`-Wert `inventorying` ist im Wertebereich von [ADR-0011](../09_architecture_decisions/0011-stock-movements-and-event-log.md) nicht aufgeführt. Die geplante Erweiterung des Wertebereichs ist in diesem Use Case als Voraussetzung beschrieben; die formale Aufnahme erfolgt durch `kxcrm-architect` als [ADR-0011](../09_architecture_decisions/0011-stock-movements-and-event-log.md)-Amendment. Diese Lücke ist in `open_questions.md` als [OQ-0017](../11_risks_and_technical_debt/open_questions.md) erfasst.
+- [ ] Die Mengeneingabe zeigt die Basiseinheit des Produkts als Vorgabe und erlaubt eine andere Einheit.
+- [ ] Bei einer anderen Einheit zeigt die Bestätigung die eingegebene Menge und die Menge in der Basiseinheit.
+- [ ] Bei fehlender Umrechnung nennt die Meldung die gewählte Einheit und die Basiseinheit.
 
 ---
 
@@ -171,10 +174,6 @@ Der `business_step`-Wert `inventorying` ist im Wertebereich von [ADR-0011](../09
 - [ADR-0012](../09_architecture_decisions/0012-lifetime-batch-lot-serial-tracking.md) — `SerialUnit.global_uid`
 - [ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md) — `OnHandRecord` FK → `ProductVariant`, `gtin` auf `ProductVariant`
 - [ADR-0001](../09_architecture_decisions/0001-contact-and-party-data-model.md) — Workspace-Scoping (`WorkspaceScopedModel`)
-- [OQ-0016](../11_risks_and_technical_debt/open_questions.md), [OQ-0017](../11_risks_and_technical_debt/open_questions.md) — offene architektonische Lücken dieses Use Cases
+- [OQ-0016](../11_risks_and_technical_debt/open_questions.md) — Auflösung gescannter Identifier
+- [REQ-0021](../01_introduction_and_goals/requirements/REQ-0021.md), [REQ-0026](../01_introduction_and_goals/requirements/REQ-0026.md)
 - [Glossar](../12_glossary/glossar.md) — Begriffsdefinition (`ProductVariant`)
-
----
-
-## Änderungsprotokoll
-- 2026-07-04: Anpassung an [ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md): Preis-/Bestands-/GTIN-Schlüsselung auf ProductVariant.

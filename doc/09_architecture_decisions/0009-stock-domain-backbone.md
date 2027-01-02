@@ -14,16 +14,16 @@ die auch automatisierte Hochregallager (AS/RS) abbildet; (2) jede physische Einh
 Produkt × Standort × Chargenkennzeichnung × Eigentümer zugeordnet sein; (3) Gebinde und Paletten
 (Handling Units) müssen als eigene Entitäten mit GS1-SSCC-Identifikation existieren. Die
 Produktdomäne ist in ADR-0003 (`Product`, `kind`-Enum, `ProductVariant`) vollständig definiert;
-das vorliegende ADR führt ausschließlich neue Lagerentitäten ein und erweitert `Product` um ein
+das vorliegende ADR führt ausschließlich neue Lagerentitäten ein und ergänzt `ProductVariant` um ein
 `tracking_mode`-Enum.
 
 ## Decision
 
 Der Stock-Backbone besteht aus vier Kernentitäten: `Location` (n-stufige Standorthierarchie mit
-`location_type`-Enum), `OnHandRecord` (Lagermengenzeile pro Produkt × Variante × Standort ×
+`location_type`-Enum), `OnHandRecord` (Lagermengenzeile pro Variante × Standort ×
 Chargen- oder Serienreferenz × Eigentümerschaft), `HandlingUnit` (SSCC-codierbares Gebinde als
-Aggregationsebene über mehrere `OnHandRecord`-Zeilen) sowie einer additiven Erweiterung von
-`Product` um das `tracking_mode`-Enum (`NONE`, `BATCH`, `SERIAL`). Alle workspace-eigenen
+Aggregationsebene über mehrere `OnHandRecord`-Zeilen) sowie dem
+`tracking_mode`-Enum auf `ProductVariant` (`NONE`, `BATCH`, `SERIAL`). Alle workspace-eigenen
 Entitäten erben `WorkspaceScopedModel`; globale Lookup-Tabellen (Standorttypen, SSCC-Schema)
 sind plattformweit gültig und nicht workspace-gebunden.
 
@@ -48,6 +48,11 @@ eine Palette (ein `HandlingUnit`) mehrere Produkte enthält, ohne Mengendaten zu
 - **Einzelne polymorphe `StockItem`-Zeile mit Standortstring statt `OnHandRecord` × Standort** —
   abgelehnt: verhindert effiziente Bestandsabfragen per Standort, Charge oder Seriennummer;
   keine referentielle Integrität auf `Location`-Ebene.
+- **Eindeutigkeit mit `NULLS NOT DISTINCT`** — abgelehnt: braucht PostgreSQL 15 und besteht auf SQLite nicht.
+- **Bedingte Unique-Constraints je Kombination leerer Felder** — abgelehnt: drei optionale Felder ergeben acht
+  Constraints.
+- **Ersatzzeilen für „keine Charge“ oder „kein Eigentümer“** — abgelehnt: erfundene Datensätze erscheinen in
+  Listen und Auswertungen.
 - **`HandlingUnit`-Aggregation über JSONB-Array in `Location`** — abgelehnt: keine referentielle
   Integrität auf einzelne `OnHandRecord`-Zeilen; JSONB-Abfragen skalieren nicht bei Millionen
   von Lagereinheiten.
@@ -62,7 +67,7 @@ eine Palette (ein `HandlingUnit`) mehrere Produkte enthält, ohne Mengendaten zu
   aus der Datenbank (ADR-0012).
 - `HandlingUnit` mit GS1-SSCC-Feld ermöglicht Barcode-gestütztes Wareneingangs- und
   Versandscanning ohne externe Middleware.
-- Das `tracking_mode`-Enum auf `Product` steuert typsicher, welche Lagerentitäten (ADR-0012)
+- Das `tracking_mode`-Enum auf `ProductVariant` steuert typsicher, welche Lagerentitäten (ADR-0012)
   angelegt werden dürfen.
 - `WorkspaceScopedModel` auf allen workspace-eigenen Entitäten isoliert Lagerbestände zwischen
   Mandanten vollständig.
@@ -74,8 +79,7 @@ eine Palette (ein `HandlingUnit`) mehrere Produkte enthält, ohne Mengendaten zu
 - `OnHandRecord` enthält keine aggregierten Mengen per se; die verfügbare Menge (Available to
   Promise) ergibt sich aus der Summe über mehrere Zeilen plus Reservierungen (ADR-0010); einfache
   Lagermengenabfragen ohne Aggregation liefern kein direktes Ergebnis.
-- Die additive `tracking_mode`-Erweiterung auf `Product` (ADR-0003) erfordert eine
-  Datenmigration für bestehende `Product`-Zeilen (Defaultwert `NONE`).
+- Der Ausdrucks-Index des Bestandsschlüssels ist im Modell weniger lesbar als eine Feldliste.
 
 ---
 
@@ -88,12 +92,12 @@ Kurzbezeichnung), `name`, `external_ref` (optionaler AS/RS-Adressstring oder
 Barcode-Klartext), `is_active`.
 
 **`OnHandRecord`** (workspace-scoped) — Eine atomare Lagermengenzeile.
-Felder: FK auf `Product` (ADR-0003), FK auf `ProductVariant` (ADR-0003, nullable), FK auf
+Felder: FK auf `ProductVariant` (ADR-0021), FK auf
 `Location`, FK auf `Batch` (ADR-0012, nullable), FK auf `SerialUnit` (ADR-0012, nullable),
-`owner_type` (Enum: `OWN`, `CUSTOMER_CONSIGNMENT`, `RENTAL`), FK auf `Party` (ADR-0001,
-nullable, für Fremdbestand), `qty_on_hand` (Dezimal), `uom` (FK `core.Unit`). Der
-zusammengesetzte Unique-Constraint lautet: `(workspace, product, variant, location, batch,
-serial_unit, owner_type, owner_party)`.
+`owner_type` (ADR-0013), FK auf `Party` (ADR-0001,
+nullable, für Fremdbestand), `qty_on_hand` (Dezimal), `uom` (FK `core.Unit`, die Basiseinheit des Produkts).
+Das Produkt ist über `OnHandRecord → ProductVariant → Product` erreichbar. Der Bestandsschlüssel steht unter
+„Bestandsschlüssel und Schreibschutz“.
 
 **`HandlingUnit`** (workspace-scoped) — Ein physisches Gebinde (Palette, Karton, Tray).
 Felder: `sscc` (GS1 SSCC-18-Zeichenkette, workspace-eindeutig), FK auf `parent_handling_unit`
@@ -101,10 +105,25 @@ Felder: `sscc` (GS1 SSCC-18-Zeichenkette, workspace-eindeutig), FK auf `parent_h
 `CAGE`, `OTHER`), `is_open`. `OnHandRecord`-Zeilen tragen einen optionalen FK auf
 `HandlingUnit`.
 
-**`Product.tracking_mode`** (additives Feld auf `Product` aus ADR-0003) — Enum:
+**`ProductVariant.tracking_mode`** — Enum:
 `NONE` (keine Einzel- oder Chargenverfolgung), `BATCH` (Chargentracking, ADR-0012),
 `SERIAL` (Seriennummerntracking, ADR-0012). Defaultwert `NONE`; Applikationsschicht erzwingt
 die Konsistenz mit den angelegten `Batch`- und `SerialUnit`-Einträgen.
+
+---
+
+## Bestandsschlüssel und Schreibschutz
+
+1. **Eine Zeile je Schlüssel.** Ein Unique-Constraint über Ausdrücke erzwingt auf SQLite und PostgreSQL:
+   `(workspace, variant, location, COALESCE(batch, 0), COALESCE(serial_unit, 0), owner_type,
+   COALESCE(owner_party, 0))`. IDs beginnen bei 1; `0` steht für „leer“.
+2. **Eine Saldozeile.** `StockBalance` ist eindeutig je `(workspace, variant, location)`.
+3. **Erstbuchungen.** Gleichzeitige Buchungen laufen je Variante nacheinander (ADR-0011, Gleichzeitigkeit); die
+   Constraints aus 1 und 2 sind die Absicherung der Datenbank.
+4. **Nur lesen.** REST beantwortet `POST`, `PUT`, `PATCH` und `DELETE` auf Bestandszeilen und Salden mit 405, der
+   Django-Admin bietet weder Anlegen noch Ändern noch Löschen. Beide entstehen aus dem Journal (ADR-0011).
+5. **Bestehende Zeilen.** Die Migration führt Zeilen desselben Schlüssels durch Summieren zusammen und legt
+   danach die Constraints an.
 
 ---
 
@@ -115,7 +134,7 @@ die Konsistenz mit den angelegten `Batch`- und `SerialUnit`-Einträgen.
 | `Location`                  | workspace | Lagerstruktur ist mandantenspezifisch; Kundenlagerplätze referenzieren workspace-eigene `Party` |
 | `OnHandRecord`              | workspace | Lagermengen sind Mandantendaten                                                      |
 | `HandlingUnit`              | workspace | SSCC-Vergabe und Gebindestruktur sind mandantenspezifisch                            |
-| `Product.tracking_mode`     | (gehört zu `Product`, workspace-scoped, ADR-0003) | — |
+| `ProductVariant.tracking_mode` | (gehört zu `ProductVariant`, workspace-scoped, ADR-0021) | — |
 | `LocationType`-Enum-Werte   | global    | Typen sind plattformweit stabil; kein mandantenspezifischer Bedarf; als Enum im Code |
 
 Workspace-scoped Entitäten erben den `WorkspaceScopedModel`+`WorkspaceScopedViewSetMixin`-Mechanismus
@@ -127,7 +146,7 @@ aus ADR-0001.
 
 Dieses Modell lebt vollständig im Open-Source-Backend (`/app/koalixcrm`), das als PyPI-Wheel und
 Docker-Image ausgeliefert wird. Es enthält keinen Quantalq-proprietären Inhalt. Das
-`tracking_mode`-Feld ist eine additive Erweiterung von `Product` (ADR-0003) und erfordert keine
+`tracking_mode`-Feld auf `ProductVariant` erfordert keine
 Closed-Source-Abhängigkeit. Das REST-API-Integrationsprotokoll zwischen dem Open-Source-Backend
 und dem geschlossenen Next.js-Frontend (ADR-0002) bleibt die einzige Kommunikationsbrücke; kein
 Domänen-Code darf direkt in den Frontend-Build importiert werden.
@@ -139,7 +158,7 @@ Domänen-Code darf direkt in den Frontend-Build importiert werden.
 | Standard              | Verwendung im Modell                                                         |
 |-----------------------|------------------------------------------------------------------------------|
 | GS1 SSCC              | `HandlingUnit.sscc` (18-stellige Seriennummer des Versandbehälters)          |
-| GS1 GTIN              | `Product.gtin` (ADR-0003) — nicht redefiniert, nur referenziert              |
+| GS1 GTIN              | `ProductVariant.gtin` (ADR-0021) — nicht redefiniert, nur referenziert       |
 | WMS-Kanonmuster       | Zone/Gang/Regal/Fach/Bin-Hierarchie; Putaway-Strategien und Pick-Logik       |
 | ISO/IEC 15459         | `SerialUnit`-Identifikation (ADR-0012) verweist auf diesen Standard          |
 
@@ -149,17 +168,16 @@ Domänen-Code darf direkt in den Frontend-Build importiert werden.
 
 ```
 Product (ADR-0003)          Location (workspace)
-  └─ tracking_mode             └─ parent → Location (rekursiv)
-  └─ ProductVariant
+  └─ ProductVariant            └─ parent → Location (rekursiv)
+       └─ tracking_mode
 
 OnHandRecord (workspace)
-  ├─ FK → Product
-  ├─ FK → ProductVariant (nullable)
+  ├─ FK → ProductVariant
   ├─ FK → Location
   ├─ FK → Batch (ADR-0012, nullable)
   ├─ FK → SerialUnit (ADR-0012, nullable)
   ├─ FK → HandlingUnit (nullable)
-  ├─ owner_type (OWN | CUSTOMER_CONSIGNMENT | RENTAL)
+  ├─ owner_type (ADR-0013)
   └─ FK → Party (ADR-0001, nullable)
 
 HandlingUnit (workspace)
@@ -179,11 +197,8 @@ Mietbestand (ADR-0013).
 **ADR-0002 (Admin-UI-Framework):** Lagerentitäten sind über DRF-Endpunkte exponiert; keine
 direkte Modell-Referenz im Frontend.
 
-**ADR-0003 (Produkt-Katalog-Backbone):** `OnHandRecord` referenziert `Product` und
-`ProductVariant`. Das `tracking_mode`-Enum ist eine additive Erweiterung von `Product`:
-„Das `kind`-Enum klassifiziert das Produkt als `SERVICE`, `TRADING_GOOD`, `MANUFACTURED_GOOD`,
-`KIT` oder `RAW_MATERIAL`" (ADR-0003); `tracking_mode` ergänzt dieses Enum orthogonal für
-die Lagerverfolgung.
+**ADR-0021 (Produkt-Variantengranularität):** `OnHandRecord` referenziert `ProductVariant`; `tracking_mode`
+lebt dort.
 
 **ADR-0005 (Preisgestaltung und Maßeinheiten):** `OnHandRecord.uom` referenziert `core.Unit`
 analog zur Einheitenlogik in ADR-0005.
@@ -220,6 +235,7 @@ Lizenzbeschränkung: Der neue Enum-Wert lebt vollständig im Open-Source-Backend
 Closed-Source-Abhängigkeit entsteht.
 
 ## Changelog
+- 2027-01-01: Bestandsschlüssel auch bei leeren Feldern auf SQLite und PostgreSQL, eine Saldozeile je Schlüssel, Bestand nur lesbar; Haupttext auf `ProductVariant`.
 - 2026-05-03: Erstentscheidung.
 - 2026-05-04: `LAYER`-Enum-Wert zwischen `SHELF` und `BIN` ergänzt, um die 4-stufige physische
   Lagerhierarchie (Regal → Fach → Ebene → Position) maschinenlesbar zu verankern. UC-0008,
@@ -231,27 +247,8 @@ Closed-Source-Abhängigkeit entsteht.
 
 ## Amendment 2026-06-28 — `OnHandRecord` → `ProductVariant` als autoritativer Lager-Schlüssel (ADR-0021)
 
-ADR-0021 fixiert `ProductVariant` als die verkaufbare SKU und als autoritativen
-Granularitätsanker für Lager und Tracking. Das vorliegende ADR beschreibt `OnHandRecord` mit
-einem FK auf `Product` (obligatorisch) und einem FK auf `ProductVariant` (nullable). Dieser
-duale FK-Zustand ist ein Smell: Er lässt offen, ob der Lagerbestand auf Produkt- oder
-Variantenebene geführt wird.
-
-### Korrekte Aussage
-
-`OnHandRecord` trägt einen FK auf `ProductVariant` als primären, obligatorischen Lager-Schlüssel.
-Der bisherige obligatorische FK auf `Product` entfällt als direktes Feld auf `OnHandRecord`;
-das Produkt ist über den FK-Pfad `OnHandRecord → ProductVariant → Product` erreichbar. Der
-zusammengesetzte Unique-Constraint lautet:
-`(workspace, variant, location, batch, serial_unit, owner_type, owner_party)`.
+`OnHandRecord` trägt `ProductVariant` als obligatorischen Lager-Schlüssel und keinen FK auf `Product`.
 
 ### `tracking_mode` auf `ProductVariant`
 
-Das additive Feld `tracking_mode` (`NONE`, `BATCH`, `SERIAL`) wechselt von `Product` auf
-`ProductVariant`. Verschiedene Varianten desselben Produkts können unterschiedliche
-Tracking-Modi tragen (z. B. eine Variante ohne Seriennummernverfolgung, eine andere mit
-`SERIAL`). Der Defaultwert bleibt `NONE`; die Applikationsschicht erzwingt die Konsistenz mit
-angelegten `Batch`- und `SerialUnit`-Einträgen unverändert.
-
-ADR-0021 ist die autoritative Quelle für die Schlüsselung; das vorliegende Amendment
-dokumentiert die Auswirkung auf ADR-0009.
+Varianten desselben Produkts tragen unabhängig voneinander `NONE`, `BATCH` oder `SERIAL`.

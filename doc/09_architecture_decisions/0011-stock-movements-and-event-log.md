@@ -36,11 +36,11 @@ der gültige Wertebereich umfasst: `shipping`, `receiving`, `packing`, `picking`
 `commissioning`, `installing`, `removing`, `repairing`, `decommissioning`, `inventorying`. Das Feld `qty`
 ist nullable: ein Ereignis mit `qty = null` ist ein gültiges Lebenszyklus-Event (z. B. eine
 Inspektion, die einen Messwert aufzeichnet, ohne eine Menge zu verschieben); ein Ereignis mit
-`qty != null` ist eine Mengenbewegung. `StockMovement`-Events mit `qty != null` aktualisieren
+`qty != null` ist eine Mengenbewegung, mit den Regeln unter „Buchungsregeln“. `StockMovement`-Events mit `qty != null` aktualisieren
 `StockBalance`-Felder (ADR-0010) synchron im selben Datenbank-Transaktion; asynchrone
 Aktualisierung via Celery wird abgelehnt, da ATP-Korrektheit finanziell tragend ist und
 Überverkäufe nicht tolerierbar sind. PostgreSQL verarbeitet dieses Muster bei korrekter
-Indexierung auf `(workspace, product, location)` mit tausenden Transaktionen pro Sekunde.
+Indexierung auf `(workspace, variant, location)` mit tausenden Transaktionen pro Sekunde.
 `OnHandRecord`-Zeilen werden durch Mengenbewegungen erstellt, aktualisiert oder auf null
 gesetzt; Lebenszyklus-Events ohne Menge berühren `OnHandRecord` nicht. Jeder
 `StockMovement`-Datensatz trägt einen `idempotency_key`, der Doppelbuchungen durch
@@ -83,6 +83,10 @@ unterstützt mengenlose Lifecycle-Events nativ.
 - **Ereignistypen als freier String statt Enum** — abgelehnt: typsichere Enum-Werte
   ermöglichen Abfragen und Trigger ohne String-Matching; freie Strings öffnen den Log für
   Inkonsistenzen.
+- **Menge mit Vorzeichen für Korrekturen** — abgelehnt: Richtung hinge von Vorzeichen und Vorgangsart ab.
+- **Storno-Wirkung aus den Feldern der Storno-Zeile ableiten** — abgelehnt: `adjustment` trägt weder den Wechsel
+  der Eigentümerart von `rental_out` und `rental_return` noch die Freigabe der Sperrmenge von `accepting`.
+- **Gespeicherte Einzelwirkungen je Bewegung in eigener Tabelle** — abgelehnt: ein zweites Journal neben dem Log.
 
 ## Consequences
 
@@ -102,12 +106,81 @@ unterstützt mengenlose Lifecycle-Events nativ.
   Auslöser ≈ 36 aktive Partitionen oder anhaltender Datenbankgrößendruck.
 - Synchrone `StockBalance`-Aktualisierung erhöht den Schreib-Overhead pro Event; dieser
   Overhead ist akzeptiert, da ATP-Korrektheit finanziell tragend ist.
+- Buchungen derselben Variante laufen nacheinander; auf SQLite alle Buchungen.
 - Ein vollständiger Bestandsstand ergibt sich nur durch Aggregation über den Log oder durch
   Lesen des `StockBalance`-Aggregatssatzes; direktes Lesen einzelner `StockMovement`-Zeilen
   liefert keine fertigen Mengen.
 - Lebenszyklus-Events ohne Menge (z. B. `commissioning`, `inspecting`) erweitern den Log um
   Zeilen, die keine Mengenbewegung darstellen; Abfragen, die ausschließlich Mengenbewegungen
   benötigen, müssen `qty IS NOT NULL` als Filter setzen.
+
+---
+
+## Buchungsregeln
+
+1. **Menge über null.** Eine Mengenbewegung trägt `qty > 0` und mindestens einen Lagerort.
+2. **Richtung aus Lagerorten.** `source_location` verliert `qty_base`, `destination_location` gewinnt sie, bei
+   jedem `business_step`. Der `business_step` bestimmt ausschliesslich Eigentümerschaft und Sperrmenge:
+
+   | `business_step` | an der Quelle | am Ziel |
+   |---|---|---|
+   | `rental_out` | `OWN`, ohne Eigentümer | `owner_type`, `owner_party` der Bewegung |
+   | `rental_return` | `RENTAL`, `owner_party` der Bewegung | `OWN`, ohne Eigentümer |
+   | alle anderen | der Bewegung | der Bewegung |
+
+3. **Saldo.** `StockBalance` zählt ausschliesslich `OWN`-Anteile. `accepting` mit gleichem Quell- und Ziellagerort
+   vermindert dort zusätzlich `qty_quarantine` um `qty_base`.
+4. **Eine Wirkungsfunktion.** Buchung und Neuberechnung aus dem Log leiten die Änderungen an Bestand, Saldo und
+   Sperrmenge aus derselben Funktion ab. Sie wendet Abgänge vor Zugängen an und lässt keinen Wert negativ werden.
+5. **Einheiten.**
+   - Fehlt `uom`, gilt die Basiseinheit des Produkts; die Bewegung speichert sie.
+   - `qty_base` ist `qty` in der Basiseinheit nach `UnitOfMeasureConversion` (ADR-0005): gespeicherte Richtung vor
+     Kehrrichtung, Kehrrichtung als `qty / f`.
+   - Genau eine Rundung, kaufmännisch auf vier Nachkommastellen; ein Ergebnis null und eine fehlende Umrechnung
+     sind Fehler auf `uom` bzw. `qty`.
+   - `qty_base` wird gespeichert und nie neu berechnet.
+   - `base_uom` eines Produkts ist unveränderlich, sobald eine Bewegung zu einer seiner Varianten besteht.
+6. **Kosten.** Optional `unit_cost` je Basiseinheit mit `cost_currency`; beide oder keines, nicht negativ. Das
+   System bewertet nichts.
+7. **Inventur.** Die gezählte Menge wird vor dem Vergleich in die Basiseinheit umgerechnet. Die Korrektur trägt
+   den Betrag der Differenz in der Basiseinheit; Fehlbestand an der Quelle, Überbestand am Ziel.
+
+## Storno
+
+1. **Gespiegelte Zeile.** Ein Storno ist eine Bewegung mit `business_step = adjustment` und `compensates`. Sie
+   übernimmt `event_type`, Variante, Charge, Seriennummern-Einheit, Handling Unit, `owner_type`, `owner_party`,
+   `qty`, `uom`, `qty_base` und Kosten des Originals; Quelle und Ziel sind vertauscht, `disposition` ist leer.
+2. **Das System füllt.** Der Aufrufer nennt `compensates`; ein abweichender Wert in einem der übernommenen Felder
+   wird auf diesem Feld abgewiesen.
+3. **Wirkung aus dem Original.** Die Wirkungsfunktion liefert für eine Zeile mit `compensates` die negierte
+   Wirkung der ursprünglichen Bewegung, nicht eine Ableitung aus den eigenen Feldern. Damit kehren sich auch
+   Eigentümerwechsel und Sperrmenge um, und Bestand bleibt aus dem Log berechenbar.
+4. **Höchstens einmal.** Ein Unique-Constraint auf `compensates` erzwingt einen Storno je Bewegung.
+5. **Ohne Menge.** Auch ein mengenloser Storno folgt 1, 2 und 4; er ändert keinen Bestand.
+
+Beispiel: `rental_out` bucht `OWN` an Lager A ab und `RENTAL` an Standort B zu. Sein Storno trägt Quelle B und
+Ziel A und bucht `RENTAL` an B ab und `OWN` an A zu.
+
+## Gleichzeitigkeit
+
+1. **Variante belegen.** Der erste Datenbankzugriff einer Buchungstransaktion ist eine Aktualisierung der Zeile
+   der Variante ohne Wertänderung (Muster ADR-0029 §30). Sie sperrt auf PostgreSQL die Zeile, auf SQLite die
+   Datenbank. Idempotenzprüfung, Prüfungen und Schreiben folgen danach.
+2. **Mehrere Varianten.** Wareneingang und Fertigung belegen alle Varianten zu Beginn in aufsteigender ID.
+3. **Dieselbe Belegung** verwenden Änderungen von `base_uom` (alle Varianten des Produkts) und `tracking_mode`
+   sowie Preisschreibzugriffe (ADR-0005).
+4. **Django-Admin.** Auch im Admin steht die Belegung vor dem ersten Lesen innerhalb der Transaktion.
+
+## Bestehende Zeilen ohne `qty_base`
+
+Eine Datenmigration bringt sie auf die Buchungsregeln, ohne Bestände zu ändern:
+
+- `qty_base = qty`; eine fehlende `uom` wird die Basiseinheit.
+- `adjustment` behält genau einen Lagerort (Ziel vor Quelle), bei positiver Menge als Ziel, bei negativer als
+  Quelle.
+- Eine übrige negative Menge wird positiv, Quelle und Ziel tauschen.
+- `qty = 0` wird `qty = null`.
+- Bestands- und Saldozeilen erhalten als `uom` die Basiseinheit.
 
 ---
 
@@ -133,8 +206,11 @@ Felder:
 | `parent_serial_unit`  | FK → `SerialUnit` (ADR-0012, nullable)              | Nachtrag 2026-07-04 (OQ-0020): Eltern-Einheit bei `AGGREGATION_EVENT`, gesetzt wenn Fertigprodukt-`tracking_mode = SERIAL` |
 | `parent_batch`        | FK → `Batch` (ADR-0012, nullable)                   | Nachtrag 2026-07-04 (OQ-0020): Eltern-Charge bei `AGGREGATION_EVENT`, gesetzt wenn Fertigprodukt-`tracking_mode = BATCH` |
 | `aggregation_group`   | UUID (nullable; obligatorisch bei `event_type = AGGREGATION_EVENT`) | Nachtrag 2026-07-04 (OQ-0020): gemeinsamer Gruppierungsschlüssel aller Kind-Zeilen desselben Fertigungsabschlusses, unabhängig von `tracking_mode` |
-| `qty`                 | Dezimal (nullable)                                 | Menge; null bei mengenlosem Lebenszyklus-Event (z. B. Inspektion, Kalibrierung) |
-| `uom`                 | FK → `core.Unit`                                   | —                                                                 |
+| `qty`                 | Dezimal (nullable)                                 | Eingegebene Menge, grösser als null; null bei mengenlosem Lebenszyklus-Event |
+| `uom`                 | FK → `core.Unit`                                   | Einheit von `qty`                                                 |
+| `qty_base`            | Dezimal (nullable)                                 | Menge in der Basiseinheit; gesetzt genau mit `qty`                |
+| `unit_cost`           | Dezimal (nullable)                                 | Kosten je Basiseinheit                                            |
+| `cost_currency`       | FK → `core.Currency` (nullable, PROTECT)           | Währung zu `unit_cost`                                            |
 | `reason_code`         | FK → `MovementReasonCode` (global)                 | Buchungsgrund (Inventurkorrektur, Ausschuss, …)                   |
 | `document_type`       | Django ContentType (nullable)                      | Generische Belegverknüpfung                                       |
 | `document_id`         | PositiveIntegerField (nullable)                    | Generische Belegverknüpfung                                       |
@@ -142,7 +218,7 @@ Felder:
 | `owner_party`         | FK → `Party` (ADR-0001, nullable)                  | Eigentümer bei Fremdbestand                                       |
 | `disposition`         | Enum (EPCIS CBV Disposition, nullable)             | `in_progress`, `reserved`, `in_transit`, `in_possession`, `returned`, `destroyed`; null bei Mengenbewegungen ohne Dispositionssemantik; unveränderlich nach Schreiben |
 | `idempotency_key`     | UUID (workspace-eindeutig)                         | Verhindert Doppelbuchungen bei Retry                              |
-| `compensates`         | FK → `StockMovement` (nullable)                    | Verweis auf den originialen Event bei Gegenbuchung                |
+| `compensates`         | FK → `StockMovement` (nullable)                    | Verweis auf den originialen Event bei Gegenbuchung; eindeutig     |
 | `created_by`          | FK → User (nullable)                               | Auslösender Benutzer oder Systemprozess                           |
 
 `StockMovement`-Zeilen sind nach dem Schreiben unveränderlich (`immutable`-Constraint auf
@@ -288,7 +364,7 @@ im Sinne der bestehenden Regel.
 **Diskrepanz-Behandlung:** Weicht die gezählte Menge (`counted_qty`) vom Wert in
 `OnHandRecord.qty_on_hand` ab, schreibt die Applikationsschicht einen zweiten, separaten
 `StockMovement`-Datensatz mit `business_step = adjustment`, `reason_code =
-cycle_count_discrepancy` und `qty = <Delta>`. Dieser `adjustment`-Event ist der einzige
+cycle_count_discrepancy` und `qty = <Betrag der Differenz>` (Buchungsregeln 7). Dieser `adjustment`-Event ist der einzige
 Datensatz, der `OnHandRecord` und `StockBalance` synchron im selben Datenbank-Transaktion
 aktualisiert. Die Unveränderlichkeitsregel bleibt gewahrt: kein UPDATE auf bestehenden
 `StockMovement`-Zeilen; Korrekturen entstehen als neue Zeilen.
@@ -328,7 +404,7 @@ Reihenfolge:
 
 Lässt sich keine dieser drei Stufen auflösen (Komponenten-`Product` trägt mehr als eine
 `ProductVariant`, kein Standardwert gesetzt, keine explizite Angabe im Request), weist das
-Backend die Buchung mit HTTP 422 ab und benennt die zur Auswahl stehenden `ProductVariant`-Werte.
+Backend die Buchung mit HTTP 400 (ADR-0022) ab und benennt die zur Auswahl stehenden `ProductVariant`-Werte.
 
 ### Migrationsbedeutung
 
@@ -384,6 +460,7 @@ Teilabschlüsse desselben `ProductionOrder`, die migrationsseitig nicht untersch
 erhalten denselben `aggregation_group`-Wert (dokumentierte Migrationsungenauigkeit).
 
 ## Changelog
+- 2027-01-01: Menge über null mit Richtung aus den Lagerorten, `qty_base`, Kosten, Speicherung und Wirkung eines Stornos, Belegung der Variante, Migration bestehender Zeilen.
 - 2026-12-28: `MovementReasonCode` ist ausschließlich global; Schreibzugriff haben nur Superuser.
 - 2026-07-04: OQ-0019 geschlossen (gemeinsam mit ADR-0006 und ADR-0014): `variant` wird
   obligatorisch, schliesst die ADR-0021-Ripple-Liste ab; Komponenten-Variantenauflösung bei

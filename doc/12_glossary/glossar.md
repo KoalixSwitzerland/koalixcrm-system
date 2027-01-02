@@ -7,6 +7,10 @@ Nachgelagerte Anforderungen, Use Cases und ADRs verwenden die hier definierten B
 
 ## Produktdomäne
 
+**Artikelnummer**  
+Optionale, je Workspace eindeutige Nummer eines `Product` (`product_type_identifier`). Geregelt durch
+REQ-0001.
+
 **AttributeDefinition**  
 Metadaten-Eintrag, der ein einzelnes Attribut beschreibt: Datentyp, Validierungsregeln, Flags
 (`is_required`, `is_localized`, `is_multivalued`) und Scope (`GLOBAL`, `WORKSPACE`, `INHERITED`).
@@ -20,6 +24,13 @@ Geregelt durch ADR-0004.
 Workspace-scoped Verknüpfung zwischen einer Kombination aus `ClassificationNode` und/oder
 `kind`-Enum und einer Menge von `AttributeGroup`-Einträgen. Bestimmt, welche Attribute ein
 Produkt erbt. Geregelt durch ADR-0004.
+
+**Basiseinheit**  
+Die Einheit (`base_uom`) eines Produkts, in der sein Bestand geführt wird. Geregelt durch REQ-0021.
+
+**Bestandsschlüssel**  
+Kombination aus Workspace, Variante, Lagerplatz, Charge, Seriennummer, Eigentümerart und Eigentümer;
+je Schlüssel gibt es genau eine Bestandszeile. Geregelt durch REQ-0019.
 
 **BillOfMaterials (BOM)**  
 Stückliste nach ISA-95 Part 2 für ein `Product` mit `kind = MANUFACTURED_GOOD`. Enthält eine
@@ -39,6 +50,10 @@ Einzelner Knoten im hierarchischen Baum eines `Classification`-Schemas. Geregelt
 **customer_group_transform**  
 Bestehendes Modell für Umrechnungsfaktoren nach Parteigruppe, Einheit und Währung. Referenziert
 `PartyGroup` (ADR-0001). Geregelt durch ADR-0005.
+
+**GTIN (Global Trade Item Number)**  
+GS1-Artikelnummer mit 8, 12, 13 oder 14 Ziffern und Prüfziffer, gespeichert mit 14 Stellen an der
+`ProductVariant`. Geregelt durch REQ-0002.
 
 **kind**  
 Enum-Feld auf `Product` mit den Werten `SERVICE`, `TRADING_GOOD`, `MANUFACTURED_GOOD`, `KIT`,
@@ -63,8 +78,9 @@ Workspace-scoped Gruppierung von `ProductPrice`-Einträgen nach Kanal oder Kunde
 Geregelt durch ADR-0005.
 
 **Product**  
-Kanonisches Stammdatenobjekt des Produktkatalogs (ehemals `ProductType`). Trägt `sku`, `gtin`,
-`mpn`, `kind`, `lifecycle_status`, `base_uom`, `tax_class`, `brand`. Geregelt durch ADR-0003.
+Kanonisches Stammdatenobjekt des Produktkatalogs (`products.Product`). Trägt Artikelnummer
+(`product_type_identifier`), Titel, `kind`, `lifecycle_status`, Basiseinheit und Steuerklasse. SKU, GTIN
+und MPN trägt die `ProductVariant`. Geregelt durch ADR-0003 und REQ-0001.
 
 **ProductAttributeDecimal / String / Enum / Bool / Reference / Int**  
 Die sechs typisierten Wertetabellen des EAV-Systems. Jede trägt einen zusammengesetzten Index auf
@@ -86,8 +102,8 @@ Workspace-scoped JSONB-Vorhalter für EU-Digital-Product-Passport-Daten (1:1 mit
 Struktur wird durch ein Folge-ADR festgelegt. Geregelt durch ADR-0008.
 
 **ProductPrice**  
-Workspace-scoped zeitgebundener Preis mit FK auf `Product`. Bestehendes Modell; unverändert
-gemäß ADR-0005.
+Workspace-scoped zeitgebundener Preis einer `ProductVariant`, optional mit Preisliste und Kundengruppe.
+Geregelt durch ADR-0005, ADR-0021 und REQ-0011.
 
 **ProductSupply**  
 Workspace-scoped Verknüpfung eines `Product` mit einem Lieferanten-`Party`
@@ -99,8 +115,8 @@ Workspace-scoped mehrsprachige Bezeichnung, Kurzbeschreibung und Langbeschreibun
 je Sprachcode (BCP-47). Geregelt durch ADR-0003.
 
 **ProductVariant**  
-Workspace-scoped Einzelzeile pro handelbare SKU mit FK auf `ProductFamily` und Varianten-Achsen-Werten.
-Geregelt durch ADR-0003.
+Workspace-scoped verkaufbare SKU mit FK auf `Product`; jedes Produkt hat mindestens eine. Träger von
+SKU, GTIN, Preis und Bestand. Geregelt durch ADR-0021 und REQ-0002.
 
 **ServiceProfile**  
 Workspace-scoped 1:1-Erweiterung von `Product` für `kind = SERVICE`. Trägt `billing_model`
@@ -108,11 +124,14 @@ Workspace-scoped 1:1-Erweiterung von `Product` für `kind = SERVICE`. Trägt `bi
 Geregelt durch ADR-0007.
 
 **SKU (Stock Keeping Unit)**  
-Eindeutiger Artikelidentifikator eines `Product` oder einer `ProductVariant` innerhalb eines
-Workspace.
+Je Workspace eindeutiger Identifikator einer `ProductVariant`. Geregelt durch REQ-0002.
+
+**Storno (Lagerbewegung)**  
+Gegenbuchung, die eine Bewegung genau umkehrt und über `compensates` auf sie verweist. Geregelt durch
+REQ-0021.
 
 **UnitOfMeasureConversion**  
-Workspace-scoped produktspezifischer Einheitenumrechnungsfaktor (z. B. Stück ↔ Karton à 12).
+Workspace-scoped produktspezifischer Einheitenumrechnungsfaktor (z. B. Stück ↔ Karton à 12); 1 Einheit der Ausgangseinheit entspricht `Faktor` Einheiten der Zieleinheit.
 Geregelt durch ADR-0005.
 
 **WorkspaceScopedModel**  

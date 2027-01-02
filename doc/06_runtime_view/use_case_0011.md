@@ -34,7 +34,7 @@ Der Happy Path als Geschäftsablauf, ohne Anmeldung und ohne API-Details:
 flowchart TD
     A[ProductFamily anlegen] --> B[Product mit Classification<br/>und kind=TRADING_GOOD anlegen]
     B --> C[Attributwert auf Produktebene setzen]
-    C --> D[Zwei ProductVariant #40;V1, V2#41; anlegen]
+    C --> D[Standardvariante zu V1 anpassen#59;<br/>zweite ProductVariant V2 anlegen]
     D --> E[Attributwert auf V1 überschreiben]
     E --> F[Preis je Variante #40;V1, V2#41; setzen]
     F --> G[Effektivattribute je Variante auflösen:<br/>V1 Override, V2 geerbt]
@@ -55,10 +55,11 @@ sequenceDiagram
     BE-->>FE: 201 Created — ProductFamily
 
     FE->>PM: Formular „Produkt anlegen" innerhalb der Familie anzeigen
-    PM->>FE: sku, kind=TRADING_GOOD, ClassificationNode,<br/>base_uom, tax_class, brand eingeben
-    FE->>BE: POST /api/products/<br/>{product_family_id, sku, kind=TRADING_GOOD, …}
+    PM->>FE: Artikelnummer, kind=TRADING_GOOD, ClassificationNode,<br/>base_uom, tax_class, brand eingeben
+    FE->>BE: POST /api/products/<br/>{product_family, product_type_identifier,<br/>kind=TRADING_GOOD, …}
     BE->>DB: INSERT Product<br/>(FK auf ProductFamily#59; ADR-0021: „ProductVariant trägt<br/>einen FK auf Product (nicht auf ProductFamily)")
     DB-->>BE: Product-ID
+    BE->>DB: INSERT ProductVariant (Standardvariante V1)
     BE->>DB: INSERT ProductClassification (product_id, classification_node_id)
     DB-->>BE: OK
     BE-->>FE: 201 Created — Product-Objekt
@@ -75,14 +76,14 @@ sequenceDiagram
     DB-->>BE: OK
     BE-->>FE: 200 OK — Produkt-Attributwert gesetzt
 
-    PM->>FE: Erste ProductVariant anlegen<br/>{sku, gtin}
-    FE->>BE: POST /api/products/{id}/variants/ {sku, gtin}
-    BE->>BE: (workspace, sku)-Eindeutigkeit prüfen
-    BE->>DB: INSERT ProductVariant (FK auf Product)
-    DB-->>BE: Variant-ID (V1)
-    BE-->>FE: 201 Created — ProductVariant V1
+    PM->>FE: Standardvariante V1 anpassen<br/>{sku, gtin}
+    FE->>BE: PATCH /api/variants/{V1}/ {sku, gtin}
+    BE->>BE: SKU- und GTIN-Regeln prüfen
+    BE->>DB: UPDATE ProductVariant
+    DB-->>BE: OK
+    BE-->>FE: 200 OK — ProductVariant V1
 
-    PM->>FE: Zweite ProductVariant anlegen<br/>{sku, gtin}
+    PM->>FE: Zweite ProductVariant V2 anlegen<br/>{sku, gtin}
     FE->>BE: POST /api/products/{id}/variants/ {sku, gtin}
     BE->>BE: (workspace, sku)-Eindeutigkeit prüfen
     BE->>DB: INSERT ProductVariant (FK auf Product)
@@ -96,7 +97,7 @@ sequenceDiagram
     BE-->>FE: 200 OK — Varianten-Override gesetzt
 
     PM->>FE: Preis je Variante eingeben (V1, V2)
-    FE->>BE: POST /api/product-prices/<br/>{variant_id, amount, currency, valid_from}
+    FE->>BE: POST /api/product-prices/<br/>{variant_id, amount, currency, unit, valid_from?}
     BE->>DB: INSERT ProductPrice<br/>(FK auf ProductVariant#59; ADR-0005 Amendment 2026-06-28:<br/>„ProductPrice trägt einen FK auf ProductVariant<br/>(nicht auf Product)")
     DB-->>BE: OK
     BE-->>FE: 201 Created — ProductPrice
@@ -137,6 +138,15 @@ sequenceDiagram
 - Das Frontend zeigt einen Hinweis, dass eine Rückkehr zur Vererbung ausschließlich über das Löschen der Override-Zeile (`DELETE /api/variants/{id}/attribute-values/{attribute_definition_id}/`) möglich ist, nicht über das Setzen von `null`.
 - Nach dem Löschen der Override-Zeile liefert `GET /api/variants/{id}/effective-attributes/` wieder den Produkt- oder Familienwert (INHERIT).
 
+## Alternativablauf D: Löschung einer verwendeten Variante
+
+- Der Produktmanager löscht eine Variante, auf die eine Belegposition, ein Bestandsdatensatz oder eine Lagerbewegung verweist.
+- Das Backend antwortet mit HTTP 409 und nennt die verweisenden Objektarten ([REQ-0050](../01_introduction_and_goals/requirements/REQ-0050.md)).
+
+## Alternativablauf E: Ungültige oder doppelte GTIN
+
+- Das Backend antwortet mit HTTP 400 auf dem Feld `gtin` ([REQ-0002](../01_introduction_and_goals/requirements/REQ-0002.md) AC-5).
+
 ---
 
 ## Nachbedingungen
@@ -154,6 +164,7 @@ sequenceDiagram
 ### BAC-1: Formular-Verhalten Familie/Produkt/Variante
 - [ ] Das Produktformular erlaubt die Auswahl oder das Neuanlegen einer `ProductFamily`, bevor ein `Product` angelegt wird; die Auswahl bleibt optional.
 - [ ] Das Variantenformular verlangt `sku` als Pflichtfeld und zeigt `gtin` als optionales Feld.
+- [ ] Nach dem Anlegen eines `Product` zeigt die Produktdetailseite genau eine Variante, ohne dass der Produktmanager sie erfasst hat.
 - [ ] Nach dem Anlegen einer zweiten `ProductVariant` zeigt die Produktdetailseite beide Varianten in einer Liste, jede mit eigenem Preis- und Attribut-Abschnitt.
 
 ### BAC-2: Attribut-Override-Formular
@@ -162,6 +173,7 @@ sequenceDiagram
 - [ ] Ein Klick auf „Vererbung wiederherstellen" bei einem Override löst `DELETE /api/variants/{id}/attribute-values/{attribute_definition_id}/` aus, nicht ein `PATCH` mit `value = null`.
 
 ### BAC-3: Preis je Variante
+- [ ] Bei mehreren Varianten zeigt die Produktdetailseite für eine Variante ohne Preis keinen Preis einer anderen Variante.
 - [ ] Das Preisformular ist an eine konkrete `ProductVariant` gebunden; es existiert kein Preisformular, das direkt an `Product` bindet.
 - [ ] Zwei Varianten desselben Produkts können unterschiedliche Preise tragen; die Änderung des Preises einer Variante wirkt sich nicht auf den Preis der anderen Variante aus.
 
@@ -180,8 +192,3 @@ sequenceDiagram
 - [ADR-0019](../09_architecture_decisions/0019-product-kind-invariants.md) — `kind = TRADING_GOOD`-Kontext
 - [REQ-0001](../01_introduction_and_goals/requirements/REQ-0001.md), [REQ-0002](../01_introduction_and_goals/requirements/REQ-0002.md), [REQ-0010](../01_introduction_and_goals/requirements/REQ-0010.md), [REQ-0011](../01_introduction_and_goals/requirements/REQ-0011.md) — governing requirements
 - [Glossar](../12_glossary/glossar.md) — Begriffsdefinitionen (`ProductFamily`, `ProductVariant`, `kind`, `AttributeSet`)
-
----
-
-## Änderungsprotokoll
-- 2026-07-04: Ersterstellung. Schließt die Validierungslücke, dass kein Use Case die 3-Ebenen-Topologie, die Schlüsselungstabelle und die Attribut-Vererbungskaskade aus [ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md) end-to-end durchspielt.

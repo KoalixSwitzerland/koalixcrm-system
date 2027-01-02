@@ -162,10 +162,11 @@ plattformweit einheitlich.
   gespeichert." — `koalix.hazard_class` steuert Mitlagerungsregeln, die `StockMovement`-
   Buchungen validieren oder blockieren.
 - **ADR-0012 (Lebenszeit, Charge, Los und Seriennummernverfolgung):** „Für
-  `Product.tracking_mode = BATCH` wird eine `Batch`-Entität eingeführt … Für
-  `Product.tracking_mode = SERIAL` wird eine `SerialUnit`-Entität eingeführt." —
+  `ProductVariant.tracking_mode = BATCH` wird eine `Batch`-Entität eingeführt … Für
+  `ProductVariant.tracking_mode = SERIAL` wird eine `SerialUnit`-Entität eingeführt." —
   `koalix.is_serialized` und `koalix.is_lot_tracked` steuern, welches Tracking-Regime beim
   Wareneingang erzwungen wird.
 
 ## Changelog
+- 2027-01-01: Zitat aus ADR-0012 nennt `ProductVariant.tracking_mode`.
 - 2026-05-05: Erstentscheidung.

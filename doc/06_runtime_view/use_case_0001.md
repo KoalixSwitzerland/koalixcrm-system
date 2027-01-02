@@ -26,10 +26,10 @@ Der folgende Ablauf fasst den Standardfall aus Sicht des Produktmanagers zusamme
 
 ```mermaid
 flowchart TD
-    A["Neues Produkt anlegen"] --> B["Produktformular ausfüllen<br/>(SKU, kind, lifecycle_status,<br/>base_uom, tax_class, brand)"]
+    A["Neues Produkt anlegen"] --> B["Produktformular ausfüllen<br/>(Artikelnummer, kind, lifecycle_status,<br/>base_uom, tax_class, brand)"]
     B --> C["ClassificationNode auswählen"]
     C --> D["Produkt speichern"]
-    D --> E{"SKU bereits vorhanden#63;"}
+    D --> E{"Artikelnummer bereits vorhanden#63;"}
     E -- "Nein" --> F["Produktdetailseite anzeigen"]
     E -- "Ja" --> B
 ```
@@ -48,12 +48,13 @@ sequenceDiagram
     BE-->>FE: 200 OK — Klassifizierungsdaten
 
     FE->>PM: Produktformular anzeigen
-    PM->>FE: SKU, kind, lifecycle_status, base_uom,<br/>tax_class, brand eingeben
+    PM->>FE: Artikelnummer, kind, lifecycle_status, base_uom,<br/>tax_class, brand eingeben
     PM->>FE: ClassificationNode auswählen
 
-    FE->>BE: POST /api/products/ {sku, kind, lifecycle_status, …}
+    FE->>BE: POST /api/products/ {product_type_identifier, kind, lifecycle_status, …}
     BE->>DB: INSERT Product (workspace-scoped)
     DB-->>BE: Product-ID
+    BE->>DB: INSERT ProductVariant (Standardvariante mit SKU)
     BE->>DB: INSERT ProductClassification<br/>(product_id, classification_node_id)
     DB-->>BE: OK
     BE-->>FE: 201 Created — Product-Objekt
@@ -61,10 +62,10 @@ sequenceDiagram
     FE->>PM: Produktdetailseite anzeigen
 ```
 
-## Alternativablauf A: Doppelte SKU
-- Im Schritt „POST /api/products/" erkennt das Backend, dass die Kombination `(workspace, sku)` bereits existiert.
-- Das Backend antwortet mit HTTP 400 und einer Fehlermeldung, die die doppelte SKU benennt.
-- Das Frontend zeigt die Fehlermeldung im Formular an; der Produktmanager korrigiert die SKU.
+## Alternativablauf A: Doppelte Artikelnummer
+- Das Backend erkennt, dass ein anderes `Product` des Workspace die Artikelnummer trägt ([REQ-0001](../01_introduction_and_goals/requirements/REQ-0001.md) AC-1).
+- Das Backend antwortet mit HTTP 400 auf dem Feld `product_type_identifier`.
+- Das Frontend zeigt die Fehlermeldung im Formular an; der Produktmanager korrigiert die Artikelnummer.
 
 ## Alternativablauf B: Kein ClassificationNode ausgewählt
 - Das Frontend erlaubt das Absenden des Formulars ohne Klassifizierung.
@@ -73,17 +74,19 @@ sequenceDiagram
 
 ## Nachbedingungen
 - Genau ein `Product`-Objekt mit dem gewählten `kind` und `lifecycle_status = DRAFT` ist im Workspace angelegt.
+- Das `Product` besitzt genau eine `ProductVariant` mit SKU ([REQ-0002](../01_introduction_and_goals/requirements/REQ-0002.md) AC-6).
 - Optional: Genau ein `ProductClassification`-Eintrag verknüpft das neue Produkt mit dem gewählten `ClassificationNode`.
 
 ## Behavioral Acceptance Criteria
 
 ### BAC-1: Formular-Verhalten
-- [ ] Das Produktformular zeigt einen Pflichtfeld-Hinweis, wenn `kind`, `sku`, `base_uom` oder `tax_class` leer sind, bevor der Produktmanager absenden kann.
+- [ ] Das Produktformular zeigt einen Pflichtfeld-Hinweis, wenn `kind`, `base_uom` oder `tax_class` leer sind, bevor der Produktmanager absenden kann.
 - [ ] Das Produktformular zeigt die `kind`-Enum-Werte als lesbare Auswahlliste (`SERVICE`, `TRADING_GOOD`, `MANUFACTURED_GOOD`, `KIT`, `RAW_MATERIAL`).
 - [ ] Nach erfolgreichem Anlegen navigiert das Frontend automatisch zur Produktdetailseite des neuen Produkts.
+- [ ] Die Produktdetailseite des neuen Produkts zeigt die vom System angelegte Variante mit ihrer SKU.
 
 ### BAC-2: Fehlerdarstellung
-- [ ] Eine HTTP-400-Antwort wegen doppelter SKU erzeugt eine inline Fehlermeldung am SKU-Feld; kein generisches Toast.
+- [ ] Eine HTTP-400-Antwort wegen doppelter Artikelnummer erzeugt eine inline Fehlermeldung am Feld der Artikelnummer; kein generisches Toast.
 - [ ] Das Formular behält die eingegebenen Werte nach einem Fehler.
 
 ### BAC-3: Klassifizierungsbaum

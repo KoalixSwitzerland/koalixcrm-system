@@ -62,15 +62,15 @@ ohne branchenspezifische Unterklassen oder separate Modelle pro Produktkategorie
 
 ## Backbone-Entitäten
 
-**`Product`** (workspace-scoped) trägt: `sku`, `gtin` (GS1 GTIN), `mpn`
-(Hersteller-Artikelnummer), `kind`-Enum `{SERVICE, TRADING_GOOD, MANUFACTURED_GOOD, KIT,
+**`Product`** (workspace-scoped) trägt: `product_type_identifier` (Artikelnummer, optional), `title`,
+`kind`-Enum `{SERVICE, TRADING_GOOD, MANUFACTURED_GOOD, KIT,
 RAW_MATERIAL}`, `lifecycle_status`, `base_uom` (FK `core.Unit`), `tax_class` (FK `core.Tax`),
 `brand` sowie Audit-Felder.
 
-**`ProductFamily`** (workspace-scoped) gruppiert Varianten einer Produktlinie.
+**`ProductFamily`** (workspace-scoped) gruppiert `Product`-Objekte einer Linie.
 
-**`ProductVariant`** (workspace-scoped) hält eine Zeile pro tatsächlicher SKU mit FK auf
-`ProductFamily` und Varianten-Achsen-Werten (z. B. Farbe × Größe).
+**`ProductVariant`** (workspace-scoped) ist die verkaufbare SKU mit FK auf `Product`; sie trägt `sku`, `gtin`,
+`mpn` und die physischen Maße (ADR-0021).
 
 **`ProductTranslation`** (workspace-scoped) speichert mehrsprachige Bezeichnung,
 Kurzbeschreibung und Langbeschreibung je Sprach-Code.
@@ -99,7 +99,7 @@ gewartet oder repariert werden, ohne dass das Produkt im eigenen Katalog verkauf
 wird. Ein typisches Beispiel ist ein Einzelmodell, das ein Kunde zur Reparatur einliefert und
 das ausschließlich als Fremdeinheit (`SerialUnit` mit `Product.lifecycle_status = EXTERNAL_ONLY`)
 verwaltet wird. Der `lifecycle_status = EXTERNAL_ONLY`-Wert wahrt die Invariante, dass jede
-`SerialUnit` einen `Product`-FK trägt, ohne einen vollständigen Katalogstammsatz zu erzwingen.
+`SerialUnit` über ihre Variante zu einem `Product` gehört, ohne einen vollständigen Katalogstammsatz zu erzwingen.
 
 ---
 
@@ -161,6 +161,7 @@ Ausgangspunkt für `BillOfMaterials`.
 **ADR-0008 (Digital Product Passport)** hängt `ProductPassport` per 1:1-FK an `Product`.
 
 ## Changelog
+- 2027-01-01: Einweg-Upgrade mit Sicherung (ADR-0026) ist der gültige Weg; Felder von Produkt und Variante im Haupttext gemäss ADR-0021.
 - 2026-05-03: Erstentscheidung. Herausgelöst aus dem vormaligen omnibus ADR-0003
   (Produkt-Katalog-Domänenmodell).
 - 2026-05-03: `lifecycle_status`-Enum-Werte und erlaubte Übergänge ratifiziert
@@ -183,61 +184,37 @@ und ist die autoritative Quelle für alle Fragen der 3-Ebenen-Topologie und Feld
 
 ### Korrektur 1 — Was `ProductFamily` gruppiert
 
-Die Beschreibung in Zeile 70 lautet: „`ProductFamily` (workspace-scoped) gruppiert Varianten
-einer Produktlinie." Diese Formulierung ist falsch.
-
-**Korrekte Aussage:** `ProductFamily` gruppiert `Product`-Objekte, nicht `ProductVariant`-Objekte.
-Ein `Product` gehört zu höchstens einer `ProductFamily`; ein `Product` ohne `ProductFamily` ist
-ein gültiger Zustand.
+`ProductFamily` gruppiert `Product`-Objekte. Ein `Product` gehört zu höchstens einer `ProductFamily`; ein
+`Product` ohne `ProductFamily` ist ein gültiger Zustand.
 
 ### Korrektur 2 — FK-Richtung von `ProductVariant`
 
-Die Beschreibung in Zeile 72 lautet: „`ProductVariant` (workspace-scoped) hält eine Zeile pro
-tatsächlicher SKU mit FK auf `ProductFamily`." Diese FK-Richtung ist falsch.
-
-**Korrekte Aussage:** `ProductVariant` trägt einen FK auf `Product` (nicht auf `ProductFamily`).
-Jedes `Product` besitzt ≥1 `ProductVariant`.
+`ProductVariant` trägt einen FK auf `Product`. Jedes `Product` besitzt ≥1 `ProductVariant`.
 
 ### Korrektur 3 — Schlüsselung handels- und logistikspezifischer Felder
 
-Die ursprüngliche Backbone-Definition und das Amendment 2026-05-05 führen `sku`, `gtin`, `mpn`,
-`weight_kg` und `dimensions_*` als Felder auf `Product`. Per ADR-0021 leben diese Felder auf
-`ProductVariant`, da sie variantenspezifisch sind (verschiedene Verpackungsgrößen desselben
-Produkts tragen je eigene GTIN, SKU, mpn und physische Maße). `kind`, `brand`,
-`ClassificationNode`-Verknüpfung, `ServiceProfile`, `BillOfMaterials` und `ProductPassport`
-verbleiben auf `Product`. Die vollständige Schlüsselungstabelle ist in ADR-0021 dokumentiert.
-
-Die kanonischen Schlüssel `koalix.weight_kg` und `koalix.country_of_origin` (Amendment
-2026-05-05) lesen ihren Wert aus der direkten `ProductVariant`-Spalte für physische Maße; die
-Herkunftsland-Information (`country_of_origin`) verbleibt auf `Product`, sofern sie produktweit
-gilt, oder wandert auf `ProductVariant`, sofern sie variantenspezifisch ist — diese Feinheit ist
-per ADR-0021-Schlüsselungstabelle zu entscheiden; als Standardfall gilt `Product`.
+`sku`, `gtin`, `mpn`, `weight_kg` und `dimensions_*` leben auf `ProductVariant`; `kind`, `brand`,
+`ClassificationNode`-Verknüpfung, `ServiceProfile`, `BillOfMaterials`, `ProductPassport` und `country_of_origin`
+auf `Product`. Der kanonische Schlüssel `koalix.weight_kg` liest die Spalte der Variante.
 
 ---
 
 ## Amendment 2026-05-05 — Layer-1-Felder des Minimal Core Product
 
-Zur Ergänzung der `Product`-Backbone-Entitäten-Definition: Die folgenden Felder sind direkte
-Spalten auf `Product` (Layer 1 im Schichtenmodell nach ADR-0004 Amendment 2026-05-05 und
-ADR-0018). Sie sind stets vorhanden, lizenzfrei und unabhängig von jeder
-Layer-3-Klassifizierung.
+Die folgenden Felder sind direkte Spalten (Layer 1 im Schichtenmodell nach ADR-0004 Amendment 2026-05-05 und
+ADR-0018). Sie sind stets vorhanden, lizenzfrei und unabhängig von jeder Layer-3-Klassifizierung.
 
-| Feld                  | Typ                     | Pflicht | Hinweis                                                              |
-|-----------------------|-------------------------|---------|----------------------------------------------------------------------|
-| `weight_kg`           | decimal (≥ 0)           | nein    | Physisches Bruttogewicht; steuert kanonischen Schlüssel `koalix.weight_kg` (ADR-0018) |
-| `dimensions_length_m` | decimal (≥ 0)           | nein    | Länge in Metern                                                      |
-| `dimensions_width_m`  | decimal (≥ 0)           | nein    | Breite in Metern                                                     |
-| `dimensions_height_m` | decimal (≥ 0)           | nein    | Höhe in Metern                                                       |
-| `manufacturer_party`  | FK `core.Party` (null.) | nein    | Hersteller; verweist auf Party-Modell (ADR-0001)                     |
-| `country_of_origin`   | string ISO 3166-1 α-2   | nein    | Ursprungsland; steuert kanonischen Schlüssel `koalix.country_of_origin` (ADR-0018) |
+| Feld                  | Ebene            | Typ                     | Pflicht | Hinweis                                     |
+|-----------------------|------------------|-------------------------|---------|---------------------------------------------|
+| `weight_kg`           | `ProductVariant` | decimal (≥ 0)           | nein    | Bruttogewicht; `koalix.weight_kg` (ADR-0018) |
+| `dimensions_length_m` | `ProductVariant` | decimal (≥ 0)           | nein    | Länge in Metern                             |
+| `dimensions_width_m`  | `ProductVariant` | decimal (≥ 0)           | nein    | Breite in Metern                            |
+| `dimensions_height_m` | `ProductVariant` | decimal (≥ 0)           | nein    | Höhe in Metern                              |
+| `manufacturer_party`  | `Product`        | FK `core.Party` (null.) | nein    | Hersteller (ADR-0001)                       |
+| `country_of_origin`   | `Product`        | string ISO 3166-1 α-2   | nein    | `koalix.country_of_origin` (ADR-0018)       |
 
-Die bereits in der ursprünglichen Backbone-Definition gelisteten Felder `sku`, `gtin`, `mpn`,
-`kind`, `lifecycle_status`, `base_uom`, `tax_class` und `brand` sowie mehrsprachige
-Bezeichnung und Beschreibung über `ProductTranslation` sind ebenfalls Layer-1-Felder.
-
-Kanonische Schlüssel (ADR-0018), die aus Layer-1-Feldern abgeleitet werden (`koalix.weight_kg`,
-`koalix.country_of_origin`), lesen ihren Wert aus der direkten `Product`-Spalte; ein
-separater EAV-Eintrag ist nicht erforderlich.
+Die Felder der Backbone-Definition sowie mehrsprachige Bezeichnung und Beschreibung über `ProductTranslation`
+sind ebenfalls Layer-1-Felder.
 
 ---
 
@@ -253,33 +230,25 @@ von FK-Werten ist erforderlich. Was real bricht, sind Code- und Namenreferenzen,
 
 ### Gewählte Strategie: v2.0.0-Schnitt per `SeparateDatabaseAndState`
 
-Die Migration besteht aus einer einzigen Django-Migration via `SeparateDatabaseAndState`. Die
-State-Operationen benennen `crm.ProductType` → `products.Product` um und verlagern das Modell in
-die `products`-App; die Datenbankoperation ist ein reines
-`ALTER TABLE crm_producttype RENAME TO products_product`. Primärschlüssel bleiben unverändert;
-FK-Constraints aus `contracts` und `accounting` folgen automatisch (REQ-0007 AC-2 strukturell
-erfüllt, kein per-Zeile-FK-Rewrite erforderlich).
+Die Umbenennung ist eine Django-Migration via `SeparateDatabaseAndState`. Die State-Operationen benennen
+`crm.ProductType` → `products.Product` um und verlagern das Modell in die `products`-App; die Datenbankoperation
+ist ein `ALTER TABLE crm_producttype RENAME TO products_product`. Primärschlüssel bleiben unverändert;
+FK-Constraints aus `contracts` und `accounting` folgen automatisch.
 
-Das bisherige leere `Product`-Hüllenmodell entfällt im selben Migrationsschritt. Eingehende
-FK-Referenzen auf die Hülle (am Code zu verifizieren, siehe Abschnitt „Verifikationspunkte"
-unten) werden auf `ProductVariant` umgehängt, gemäß der Backbone-Entscheidung dieses ADR.
+Das leere `Product`-Hüllenmodell entfällt im selben Migrationsschritt.
 
-Die Backward-Migration ist reversibel. Ein Dry-Run-Management-Command meldet Zeilenzahlen und
-FK-Integrität vor der Ausführung (REQ-0007 AC-2/AC-3).
-
-Diese Änderung wird als BREAKING v2.0.0-Schnitt ausgeliefert: die Identifier- und
-API-Ressourcenpfad-Änderung `producttype` → `product` ist breaking. Ein langlebiger phasenweiser
-Dual-Stack entfällt — er ist bei einem Rename ohne Mehrwert gegenüber einem einmaligen, sauber
-angekündigten Schnitt.
+Das Upgrade von 1.14.x ist ein Einweg-Upgrade mit Sicherung (ADR-0026, REQ-0038 bis REQ-0044); der Rückweg ist
+die Wiederherstellung der Sicherung. Die Änderung ist ein BREAKING v2.0.0-Schnitt: Identifier und
+API-Ressourcenpfad `producttype` → `product`. Ein paralleler Betrieb beider Modelle besteht nicht.
 
 **Alternativen, die abgelehnt wurden:**
 
-- **Phasenweiser Shadow-FK-Ansatz analog ADR-0001 §6** — abgelehnt: ein Shadow-FK-Dual-Stack ist
-  für einen echten Modell-Split gerechtfertigt (ADR-0001: Kontaktmodell-Split in Party-Hierarchie).
-  Bei einem reinen Rename verlängert er die Koexistenzphase ohne entsprechenden Nutzen.
-- **New-Table-Copy (neue Tabelle anlegen, Daten kopieren, alte droppen)** — abgelehnt: setzt
-  voraus, dass Primärschlüssel sich ändern müssen (tun sie bei einem Rename nicht) und trägt das
-  höchste Datenverlustrisiko aller Strategien.
+- **Shadow-FK-Dual-Stack analog ADR-0001 §6** — abgelehnt: er ist für einen Modell-Split gerechtfertigt; bei
+  einem Rename verlängert er die Koexistenz ohne Nutzen.
+- **Neue Tabelle anlegen, Daten kopieren, alte droppen** — abgelehnt: setzt geänderte Primärschlüssel voraus und
+  trägt das höchste Datenverlustrisiko.
+- **Rückwärtsmigration als Rückweg** — abgelehnt: die Migrationen von v2.0.0 löschen Legacy-Tabellen und
+  -Spalten.
 
 ### Code-seitige Bruchstellen (nicht Daten)
 

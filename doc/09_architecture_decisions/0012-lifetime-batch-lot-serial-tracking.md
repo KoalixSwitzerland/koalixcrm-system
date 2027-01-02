@@ -9,8 +9,8 @@ KoalixCRM unterstützt Produktkategorien, bei denen jede physische Einheit oder 
 hergestellte Gruppe ein eigenes Lebenszeit-Profil trägt: Lebensmittel mit Mindesthaltbarkeitsdatum
 (MHD), Batterien mit Produktionsdatum und Garantieablauf, Pharmazeutika mit Chargennummer und
 regulatorisch vorgeschriebenem Ablaufdatum, Industriekomponenten mit Seriennummer und
-Revisionshistorie. ADR-0003 definiert `Product.tracking_mode` als Enum `NONE`, `BATCH`, `SERIAL`
-(eingeführt in ADR-0009); dieses ADR legt die Entitäten fest, die für `BATCH`- und
+Revisionshistorie. ADR-0009 definiert `ProductVariant.tracking_mode` als Enum `NONE`, `BATCH`, `SERIAL`;
+dieses ADR legt die Entitäten fest, die für `BATCH`- und
 `SERIAL`-Tracking entstehen. FEFO-Kommissionierung (First-Expired-First-Out) setzt voraus, dass
 das Ablaufdatum indexierbar auf der Datenbankebene gespeichert ist. Rückverfolgbarkeit
 (Traceability) erfordert, dass sowohl der Vorwärtspfad (welche Endprodukte enthielten diese
@@ -19,9 +19,9 @@ dem `StockMovement`-Log (ADR-0011) traversierbar sind.
 
 ## Decision
 
-Für `Product.tracking_mode = BATCH` wird eine `Batch`-Entität eingeführt, die Chargennummer,
+Für `ProductVariant.tracking_mode = BATCH` wird eine `Batch`-Entität eingeführt, die Chargennummer,
 Ablaufdatum, Mindesthaltbarkeitsdatum, Produktionsdatum und Lieferantencharge trägt. Für
-`Product.tracking_mode = SERIAL` wird eine `SerialUnit`-Entität eingeführt, die eine eindeutige
+`ProductVariant.tracking_mode = SERIAL` wird eine `SerialUnit`-Entität eingeführt, die eine eindeutige
 Seriennummer, einen ISO/IEC-15459-kompatiblen eindeutigen Identifikator, Produktionsdatum,
 Garantieablauf und aktuellen Betriebszustand trägt. FEFO-Pickreihenfolge basiert direkt auf dem
 indizierten `expiry_date`-Feld von `Batch`; die Applikationsschicht wählt die Charge mit dem
@@ -39,6 +39,8 @@ statt Text-Matching auf Chargennummern.
 
 ## Alternatives Considered
 
+- **Sperre auf der `SerialUnit`-Zeile** — abgelehnt: die Belegung der Variante (ADR-0011) umfasst sie; eine
+  zweite Sperrordnung entfällt.
 - **Chargennummer als Textfeld auf `OnHandRecord` ohne eigene Entität** — abgelehnt: kein
   Ablaufdatum in strukturierter Form speicherbar; FEFO-Sortierung erfordert String-zu-Datum-
   Konversion; keine FK-Verknüpfung im Movement-Log für strukturierte Traceability; eine Charge,
@@ -84,20 +86,34 @@ statt Text-Matching auf Chargennummern.
 ## Entitäten
 
 **`Batch`** (workspace-scoped) — Eine Produkt-Charge oder ein Los.
-Felder: FK auf `Product` (ADR-0003), `batch_number` (workspace- und produkteindeutig),
+Felder: FK auf `ProductVariant` (ADR-0021), `batch_number` (workspace- und variantenindeutig),
 `supplier_lot_number` (nullable), `production_date` (Date, nullable), `expiry_date`
 (Date, nullable), `best_before_date` (Date, nullable), `received_at` (Datetime),
 `quarantine` (Boolean — wenn `true`, verhindert Kommissionierung; spiegelt sich in
-`StockBalance.qty_quarantine` aus ADR-0010), `notes`. Index auf `(workspace, product, expiry_date)`
+`StockBalance.qty_quarantine` aus ADR-0010), `notes`. Index auf `(workspace, variant, expiry_date)`
 für FEFO-Abfragen.
 
 **`SerialUnit`** (workspace-scoped) — Eine individuell verfolgte physische Einheit.
-Felder: FK auf `Product` (ADR-0003), FK auf `ProductVariant` (ADR-0003, nullable), `serial_number`
-(workspace- und produkteindeutig), `global_uid` (nullable — ISO/IEC-15459-kompatibler
+Felder: FK auf `ProductVariant` (ADR-0021), `serial_number`
+(workspace- und variantenindeutig), `global_uid` (nullable — ISO/IEC-15459-kompatibler
 eindeutiger Identifikator, z. B. GS1 SGTIN oder GIAI), `production_date` (Date, nullable),
 `warranty_expiry` (Date, nullable), `condition_state` (Enum: `NEW`, `USED`, `DAMAGED`,
 `IN_REPAIR`), FK auf `Batch` (nullable — Serieneinheit kann einer Charge angehören),
 `decommissioned_at` (Datetime, nullable), `notes`.
+
+---
+
+## Ein Lagerort je Seriennummer und feste Trackingart
+
+1. **Höchstens eine Bestandszeile.** Ein Unique-Constraint auf `OnHandRecord.serial_unit` gilt über alle
+   Lagerorte und Eigentümerarten. Eine Zeile einer Seriennummer trägt die Menge 1 und wird beim Abgang gelöscht.
+2. **Menge eins.** Eine Mengenbewegung mit `serial_unit` trägt `qty_base = 1`.
+3. **Gleichzeitigkeit.** Die Belegung der Variante (ADR-0011) reiht Buchungen derselben Einheit; ein Verstoss
+   ist ein Fehler der Buchung, auf SQLite wie auf PostgreSQL.
+4. **Trackingart.** `tracking_mode` ist unveränderlich, solange zur Variante ein Bestandsdatensatz oder eine
+   Lagerbewegung besteht. REST und Django-Admin rufen dieselbe Prüfung unter der Belegung der Variante auf.
+5. **Bestehende Zeilen.** Liegt eine Seriennummer in mehreren Bestandszeilen, bricht die Migration ab und nennt
+   sie.
 
 ---
 
@@ -165,7 +181,7 @@ einzige Kommunikationsbrücke zum Frontend.
 
 | Standard          | Verwendung im Modell                                                           |
 |-------------------|--------------------------------------------------------------------------------|
-| GS1 GTIN          | `Product.gtin` (ADR-0003) — Chargen und Serien referenzieren `Product`        |
+| GS1 GTIN          | `ProductVariant.gtin` (ADR-0021); Chargen und Serien referenzieren die Variante |
 | ISO/IEC 15459     | `SerialUnit.global_uid` als eindeutiger Einheitenidentifikator                 |
 | FEFO / FIFO       | Pick-Reihenfolge basiert auf `Batch.expiry_date` bzw. `Batch.received_at`      |
 | GS1 EPCIS 2.0     | Traceability-Traversierung nutzt `StockMovement`-Log (ADR-0011)                |
@@ -177,12 +193,11 @@ einzige Kommunikationsbrücke zum Frontend.
 **ADR-0001 (Kontakt- und Partei-Datenmodell):** Workspace-scoped Entitäten erben
 `WorkspaceScopedModel`.
 
-**ADR-0003 (Produkt-Katalog-Backbone):** `Batch` und `SerialUnit` tragen FK auf `Product`.
-Das `tracking_mode`-Enum (eingeführt in ADR-0009 als additive Erweiterung von `Product` aus
-ADR-0003) steuert, ob `Batch`- oder `SerialUnit`-Einträge für ein Produkt angelegt werden.
+**ADR-0021 (Produkt-Variantengranularität):** `Batch` und `SerialUnit` tragen FK auf `ProductVariant`.
+Das `tracking_mode`-Enum der Variante (ADR-0009) steuert, ob `Batch`- oder `SerialUnit`-Einträge für ein Produkt angelegt werden.
 
 **ADR-0009 (Lager-Domänen-Backbone):** `OnHandRecord` trägt FK auf `Batch` und `SerialUnit`.
-`Product.tracking_mode` (ADR-0009) regelt die Verwendung dieser Entitäten.
+`ProductVariant.tracking_mode` (ADR-0009) regelt die Verwendung dieser Entitäten.
 
 **ADR-0010 (Lagerbestandszustände und Reservierungen):** `Batch.quarantine = true` spiegelt
 sich in `StockBalance.qty_quarantine`; `StockReservation` trägt optionalen FK auf `Batch`.
@@ -199,6 +214,7 @@ vollständige Lebenszyklus-Historie ADR-0015 definiert. Die Soft-Delete-Strategi
 jahrzehntlange Rückverfolgbarkeit.
 
 ## Changelog
+- 2027-01-01: Eine Seriennummer an höchstens einem Lagerort, `tracking_mode` bei Bestand oder Bewegungen unveränderlich; Haupttext auf `ProductVariant`.
 - 2026-05-03: Erstentscheidung.
 - 2026-05-03: OQ-0006 geschlossen: Dekommissionierte `SerialUnit`-Zeilen werden dauerhaft
   per Soft-Delete gehalten; keine Archivtabelle; partieller Index auf `decommissioned_at IS NULL`

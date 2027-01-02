@@ -51,6 +51,8 @@ ohne Schema-Proliferation und erhält die B-Tree-Indizierungsstrategie aus ADR-0
   zwischen „Wert nicht gesetzt" (INHERIT) und „Wert ist absichtlich leer"; diese Mehrdeutigkeit
   verhindert performante Filterabfragen und erzwingt anwendungsseitige Sonderbehandlung an jeder
   Lesestelle.
+- **Mindestens eine Variante und Normalisierung über `save()` oder Signale** — abgelehnt: sie wirken auch in
+  Migrationen, Fixtures und Factories und melden keinen Fehler am Eingabefeld.
 
 ## Consequences
 
@@ -76,9 +78,7 @@ ohne Schema-Proliferation und erhält die B-Tree-Indizierungsstrategie aus ADR-0
 - Die Kaskadenauflösung muss in zwei Laufzeiten korrekt implementiert sein (Python-Serializer
   im Backend, TypeScript-Evaluator im Frontend gemäß ADR-0020); Abweichungen sind über die
   ADR-0020-Konformitätstestsuite zu erkennen.
-- REQ-0001 AC-4 und REQ-0002 AC-2/AC-3 sind mit den hier fixierten Entscheidungen nicht
-  konsistent; sie erfordern Korrektur durch den Requirements-Engineer (siehe
-  §Folge-Aufgaben).
+- Per ORM angelegte Produkte (Skripte, Factories) haben keine Variante, bis ihr Erzeuger eine anlegt.
 
 ---
 
@@ -124,6 +124,52 @@ Eigenschaften leben auf `ProductVariant` (siehe Schlüsselungstabelle unten).
 | `ProductPassport`                       | `Product`        | DPP-Block per `Product`; ADR-0008.                                                                                |
 | `ProductTranslation`                    | `Product`        | Mehrsprachige Bezeichnung am `Product`; ADR-0003.                                                                 |
 | `ProductMedia`                          | **beide**        | Medien existieren auf `Product`- und auf `ProductVariant`-Ebene. Der effektive Medien-Pool einer Variante ist die Vereinigungsmenge (Union) von Produkt-Medien und Varianten-Medien. |
+
+---
+
+## Kennungen, Mindestvariante und Belegposition
+
+### Kennungen
+
+1. **SKU.** Pflicht; ein Unique-Constraint erzwingt `(workspace, sku)`.
+2. **GTIN.** Optional; 8, 12, 13 oder 14 Ziffern mit gültiger GS1-Prüfziffer, gespeichert mit 14 Stellen. Leer
+   wird `NULL`; ein Unique-Constraint erzwingt `(workspace, gtin)`.
+3. **Eine Funktion.** Prüfung und Auffüllen sind eine reine Funktion in `products`. Modellprüfung (`clean`),
+   REST-Serializer und Scan-Auflösung (ADR-0016) rufen sie auf; `save()` normalisiert nicht.
+4. **Artikelnummer.** Die Eindeutigkeit prüft die Applikationsschicht bei Anlage und Änderung der Nummer. Die
+   Datenbank erzwingt sie nicht, weil doppelte Nummern aus 1.14 bestehen bleiben.
+5. **Admin.** Der Admin setzt den Workspace vor der Validierung, damit die Prüfungen ihn kennen.
+
+### Mindestens eine Variante
+
+1. **Ein Dienst.** Eine Funktion in `products` legt die fehlende Variante an. Das Anlegen über REST und das
+   Speichern im Admin nach den Inlines rufen sie in derselben Transaktion auf.
+2. **SKU der angelegten Variante.** Artikelnummer, sonst `PRODUCT-<id>`, bei belegtem Wert mit `-2`, `-3`; der
+   vordere Teil wird auf die Feldlänge gekürzt. Dienst und Migration verwenden dieselbe Bildung.
+3. **Letzte Variante.** REST und Admin verweigern ihr Löschen unter Sperre der Produktzeile; das Löschen des
+   Produkts löscht sie mit.
+
+### Variante auf der Belegposition
+
+1. **Feld.** Die Position trägt neben `product_type` die `variant` mit Löschschutz.
+2. **Eine Regel.** Eine Funktion in `contracts` setzt die einzige Variante, verlangt bei mehreren die Auswahl,
+   weist eine fremde ab und entfernt die Variante ohne Produkt. REST-Serializer und Admin-Inline rufen sie auf.
+3. **Ableiten** kopiert die Variante (ADR-0027 §5).
+
+### Migrationsreihenfolge
+
+Neue Schritte stehen in angehängten Migrationen ohne `CreateModel`. Eine vorhandene Migration ändert sich nur,
+wo sie auf einer 1.14-Datenbank abbricht, ohne anderes Ergebnis dort, wo sie durchläuft. Daten und Constraints
+stehen in getrennten Migrationen.
+
+| Schritt | App | Inhalt |
+|---|---|---|
+| 1 | `products` | je Produkt ohne Variante eine anlegen; von 0012 erzeugte SKUs `…-DEFAULT` und doppelte SKUs auf die SKU-Bildung bringen; GTIN normalisieren, ungültige oder doppelte leeren; betroffene Produkte ausgeben |
+| 2 | `products` | Constraints für SKU und GTIN |
+| 3 | `contracts` | Feld `variant`; bestehende Positionen mit Produkt erhalten dessen Variante mit der kleinsten ID, per `QuerySet.update`, auch auf gebuchten Belegen und ohne Neuberechnung; hängt von Schritt 1 ab |
+
+Die Schritte für Einheitenumrechnung (ADR-0005) und Lager (ADR-0009, ADR-0011, ADR-0012) hängen von Schritt 1 ab
+und sind untereinander unabhängig.
 
 ---
 
@@ -209,16 +255,6 @@ zurückgestellt:
 ---
 
 ## Folge-Aufgaben für andere Agenten
-
-Der `kxcrm-requirements-engineer` korrigiert:
-
-- **REQ-0001 AC-4** — listet `ProductFamily`, `ProductVariant`, `ProductTranslation` und
-  `ProductMedia` mit FK-Beziehungen auf; abzugleichen mit der hier fixierten Topologie
-  (insbesondere: `ProductVariant` FK → `Product`, nicht → `ProductFamily`).
-- **REQ-0002 AC-2** — besagt, dass `ProductVariant` FK auf `ProductFamily` trägt; muss zu FK
-  auf `Product` korrigiert werden.
-- **REQ-0002 AC-3** — Varianten-Achsenwerte sind abzugleichen mit Option A (nullable
-  `variant_id` auf EAV-Wertetabellen).
 
 ### Ripple-Liste Lager-/Serien-/Reservierungsdomäne — Status: abgeschlossen (2026-07-04)
 
@@ -366,6 +402,7 @@ diese Entität zuvor ausliess.
 der hier definierten Kaskade (Variante → Produkt → Familie/AttributeSet).
 
 ## Changelog
+- 2027-01-01: SKU- und GTIN-Regeln, Mindestvariante als Dienst, Variante auf der Belegposition, Migrationsreihenfolge.
 - 2026-07-04: Ripple-Liste Wareneingang und Identifier-Registry (OQ-0021, OQ-0022)
   abgeschlossen: ADR-0017 (`GoodsReceiptLine.variant` obligatorisch statt `GoodsReceiptLine.
   product`) und ADR-0016 (AI `(01)` GTIN und Freitext-Regel 3 lösen gegen `ProductVariant.gtin`/
