@@ -27,7 +27,7 @@ Der folgende Ablauf fasst den Standardfall aus Sicht des Produktmanagers zusamme
 
 ```mermaid
 flowchart TD
-    A["Preisliste anlegen<br/>(name, channel#63;, segment#63;)"] --> B["ProductVariant, Betrag, Währung,<br/>valid_from, valid_to#63; eingeben"]
+    A["Preisliste anlegen<br/>(name, channel#63;, segment#63;)"] --> B["ProductVariant, Betrag, Währung, Einheit,<br/>valid_from#63;, valid_until#63; eingeben"]
     B --> C["Produktpreis speichern"]
     C --> D{"Gültigkeitszeitraum<br/>überschneidet sich#63;"}
     D -- "Nein" --> E["Preis in Preisliste anzeigen"]
@@ -47,9 +47,9 @@ sequenceDiagram
     DB-->>BE: PriceList-ID
     BE-->>FE: 201 Created — PriceList
 
-    PM->>FE: Produktpreis zur Preisliste hinzufügen<br/>(ProductVariant, Betrag, Währung, valid_from, optional valid_to)
-    FE->>BE: POST /api/product-prices/<br/>{product_variant_id, price_list_id, amount, currency,<br/>valid_from, valid_to?}
-    BE->>BE: Zeitraum-Überschneidung prüfen<br/>(gleiche Preisliste, gleiche ProductVariant)
+    PM->>FE: Produktpreis zur Preisliste hinzufügen<br/>(ProductVariant, Betrag, Währung, Einheit, optional valid_from und valid_until)
+    FE->>BE: POST /api/product-prices/<br/>{product_variant_id, price_list_id, amount, currency,<br/>unit, valid_from?, valid_until?}
+    BE->>BE: Zeitraum-Überschneidung prüfen<br/>(gleiche ProductVariant, Preisliste,<br/>Kundengruppe, Einheit, Währung)
     BE->>DB: INSERT ProductPrice (workspace-scoped)
     DB-->>BE: ProductPrice-ID
     BE-->>FE: 201 Created — ProductPrice
@@ -57,9 +57,9 @@ sequenceDiagram
     FE->>PM: Preis in Preisliste anzeigen
 ```
 
-## Alternativablauf A: Zeitraum-Überschneidung
-- Das Backend erkennt, dass ein bestehender `ProductPrice`-Eintrag für dieselbe `ProductVariant` und dieselbe Preisliste mit dem neuen Gültigkeitszeitraum überlappt ([ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md): „`ProductPrice` trägt FK → `ProductVariant`; Preis ist variantenspezifisch").
-- Das Backend antwortet mit HTTP 400 und benennt den überlappenden Eintrag.
+## Alternativablauf A: Abgewiesener Preis
+- Das Backend erkennt einen negativen Betrag, ein Ende vor dem Beginn oder eine Überschneidung mit einem Preis derselben Variante, Preisliste, Kundengruppe, Einheit und Währung ([REQ-0011](../01_introduction_and_goals/requirements/REQ-0011.md) AC-5).
+- Das Backend antwortet mit HTTP 400 unter Angabe des Feldes.
 - Das Frontend zeigt die Fehlermeldung an.
 
 ## Alternativablauf B: customer_group_transform anlegen
@@ -76,10 +76,12 @@ sequenceDiagram
 ### BAC-1: Preislistenübersicht
 - [ ] Die Preislistenübersicht zeigt alle `PriceList`-Einträge des aktiven Workspace paginiert.
 - [ ] Jede Zeile zeigt Name, Kanalbezeichnung (sofern gesetzt) und Anzahl der zugeordneten `ProductPrice`-Einträge.
+- [ ] Das Preislistenformular zeigt an, dass eine Liste mit Kanal oder ohne Kundensegment auf Belegen nicht von selbst wirkt ([REQ-0012](../01_introduction_and_goals/requirements/REQ-0012.md) AC-5).
 
 ### BAC-2: Preiseingabe
-- [ ] Das Preisformular erzwingt eine positive Dezimalzahl für den Preis; Nullwerte werden abgelehnt.
-- [ ] Das Preisformular zeigt eine Warnung, wenn `valid_to` kleiner als `valid_from` ist.
+- [ ] Das Preisformular nimmt den Betrag 0 an und meldet einen negativen Betrag am Betragsfeld.
+- [ ] Das Preisformular meldet ein `valid_until` vor `valid_from` am Feld `valid_until`.
+- [ ] Bei einer Überschneidung nennt die Meldung den Zeitraum des bestehenden Preises.
 
 ### BAC-3: Preisanzeige in Produktdetail
 - [ ] Die Produktdetailseite zeigt alle aktiven `ProductPrice`-Einträge gruppiert nach `ProductVariant` und innerhalb jeder Variante nach Preisliste.
@@ -94,8 +96,3 @@ sequenceDiagram
 - [ADR-0001](../09_architecture_decisions/0001-contact-and-party-data-model.md) — `PartyGroup`/Workspace-Scoping
 - [REQ-0011](../01_introduction_and_goals/requirements/REQ-0011.md), [REQ-0012](../01_introduction_and_goals/requirements/REQ-0012.md) — governing requirements
 - [Glossar](../12_glossary/glossar.md) — Begriffsdefinitionen (`PriceList`, `ProductPrice`, `customer_group_transform`, `PartyGroup`, `ProductVariant`)
-
----
-
-## Änderungsprotokoll
-- 2026-07-04: Anpassung an [ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md): Preis-/Bestands-/GTIN-Schlüsselung auf ProductVariant.

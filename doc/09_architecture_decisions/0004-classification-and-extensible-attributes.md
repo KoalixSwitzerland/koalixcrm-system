@@ -110,7 +110,7 @@ Attributwerte werden in je einer Tabelle pro Datentyp gespeichert:
 | `ProductAttributeString`     | Zeichenkette           |
 | `ProductAttributeEnum`       | Enum-Schlüssel         |
 | `ProductAttributeBool`       | Boolean                |
-| `ProductAttributeReference`  | FK auf Lookup-Entität  |
+| `ProductAttributeReference`  | generische Referenz (Inhaltstyp und ID); im JSONB-Spiegel `{"content_type", "id"}` |
 | `ProductAttributeInt`        | Ganzzahl               |
 
 Jede Wertetabelle trägt einen zusammengesetzten Index auf `(product_id, attribute_definition_id)`.
@@ -206,6 +206,7 @@ Die Entscheidung, keine Produktunterklassen pro Branche einzuführen (ADR-0003),
 Voraussetzung für das vorliegende Attributsystem.
 
 ## Changelog
+- 2027-01-01: Referenzwerte sind generische Referenzen; Form im JSONB-Spiegel.
 - 2026-05-03: Erstentscheidung. Herausgelöst aus dem vormaligen omnibus ADR-0003
   (Produkt-Katalog-Domänenmodell).
 - 2026-05-05: Amendment — Schichtenmodell, Adapter-Rolle von Klassifizierungsstandards und

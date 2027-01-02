@@ -14,23 +14,25 @@ fest, wie Preis- und Einheitenlogik auf `Product` aufsetzen.
 
 ## Decision
 
-Die bestehenden Modelle `ProductPrice` und `customer_group_transform` bleiben unverändert und
-werden von `Product` (ADR-0003, ehemals `ProductType`) referenziert. Ergänzend werden
-`UnitOfMeasureConversion` für produktspezifische Einheitenumrechnungen und `PriceList` zur
-expliziten Gruppierung von `ProductPrice`-Einträgen nach Kanal oder Kundensegment eingeführt.
+`ProductPrice` ist der zeitgebundene Preis einer `ProductVariant` (ADR-0021). `PriceList` gruppiert Preise nach
+Kanal oder Kundensegment, `customer_group_transform` rechnet zwischen Parteigruppen um, und
+`UnitOfMeasureConversion` ist die einzige Einheitenumrechnung je Produkt für Preise und Lager.
 
 ## Why
 
-Die Erweiterung der bestehenden, funktionsfähigen Preislogik um `UnitOfMeasureConversion` und
-`PriceList` — statt einer Neuentwicklung — minimiert Migrationsaufwand und hält die bewährte
-`customer_group_transform`-Semantik intakt, während Kanal-Preislisten und Einheitenkonversionen
-ohne Modell-Umbau nachgerüstet werden.
+Eine Preisstruktur aus zeitgebundenen Preisen, Preislisten und Parteigruppen-Faktoren deckt Kanal- und
+Segmentpreise ohne Regelwerk ab. Eine einzige Umrechnungstabelle hält Preis und Bestand desselben Produkts auf
+demselben Verhältnis.
 
 ## Alternatives Considered
 
 - **Komplette Neuentwicklung der Preislogik** — abgelehnt: die bestehenden Modelle sind
   funktionsfähig; ein vollständiger Ersatz verursacht Datenmigrations- und Testaufwand ohne
   architektonischen Mehrwert.
+- **Zwei Umrechnungstabellen, je eine für Preis und Lager** — abgelehnt: der Betreiber pflegt dasselbe Verhältnis
+  zweimal und in entgegengesetzter Leserichtung.
+- **Datenbank-Constraint gegen überlappende Preise (PostgreSQL `EXCLUDE`)** — abgelehnt: nicht auf SQLite
+  verfügbar, und übernommene Überlappungen aus 1.14 bleiben gültig.
 - **Einheitenkonversionen global in `core.Unit` statt produktspezifisch** — abgelehnt: die
   Konversionsrate (z. B. Stück ↔ Karton) ist produktspezifisch und variiert je Hersteller und
   Verpackungsform; eine globale Konversionstabelle erfasst diese Varianz nicht korrekt.
@@ -38,52 +40,91 @@ ohne Modell-Umbau nachgerüstet werden.
 ## Consequences
 
 ### Positive
-- Bestehende Vertrags- und Buchhaltungsmodule, die `ProductPrice` und `customer_group_transform`
-  referenzieren, bleiben unverändert lauffähig.
+- Vertrags- und Buchhaltungsmodule lesen Preise über eine Preisauflösung.
 - `PriceList` ermöglicht explizite Kanal- und Kundensegment-Preisgestaltung ohne Ad-hoc-Filterlogik
   in den API-Consumern.
-- `UnitOfMeasureConversion` hält produktspezifische Umrechnungen datenbankgeführt statt
-  hartkodiert.
+- Eine Umrechnung je Produkt gilt für Preisauflösung und Lagerbuchung.
 
 ### Negative
-- `ProductPrice` und `customer_group_transform` tragen Legacy-Feldnamen; eine spätere
-  Umbenennung erfordert Datenmigration.
-- Die Kombination aus `ProductPrice`, `customer_group_transform` und `PriceList` ergibt drei
-  Preisebenen; deren Vorrangregeln sind nachfolgend festgelegt und müssen in der API-Schicht
-  implementiert werden.
+- `ProductPrice` und `customer_group_transform` tragen Legacy-Feldnamen; eine Umbenennung erfordert
+  Datenmigration.
+- Die drei Preisebenen und ihr Vorrang sind in der Preisauflösung zu implementieren.
+- Aus 1.14 übernommene Faktoren mit zwei Nachkommastellen sind als Mengenfaktor ungenau, bis der Betreiber sie
+  korrigiert; eine Korrektur ändert die umgerechneten Preise.
+- Die REST-Ressource `unit-transforms` entfällt mit v2.0.0.
 
 ---
 
 ## Drei-Ebenen-Preisvorrang
 
-Die Preisauflösung für eine gegebene Kombination aus Produkt, Datum, Kundensegment und Einheit
-folgt dieser geordneten Priorität (höchste zuerst):
+Die Preisauflösung für Variante, Datum, Partei, Einheit und Währung folgt dieser geordneten Priorität
+(höchste zuerst):
 
-1. **`ProductPrice` mit explizitem `PriceList`-FK** — kanalspezifischer oder
-   kundensegmentspezifischer Preis; gilt, wenn die angeforderte `PriceList` mit der Anfrage
-   übereinstimmt.
-2. **`ProductPrice` ohne `PriceList`-FK** — workspace-weiter Standardpreis; gilt, wenn kein
-   kanalspezifischer Preis vorhanden ist.
-3. **`customer_group_transform`-Umrechnungsfaktor** — wendet den Parteigruppen-Faktor auf den
-   unter 1 oder 2 ermittelten Basispreis an.
+1. **`ProductPrice` einer anwendbaren `PriceList`.**
+2. **`ProductPrice` ohne `PriceList`** — der workspace-weite Standardpreis; gilt, wenn Ebene 1 keinen gültigen
+   Preis liefert.
+3. **`customer_group_transform`-Faktor** — wirkt auf den unter 1 oder 2 ermittelten Basispreis.
 
-Alle drei Ebenen sind vorhanden; die Preisberechnungsfunktion ist eine reine Funktion ohne
-Seiteneffekte.
+Die Preisauflösung ist eine reine Funktion ohne Seiteneffekte.
+
+### Anwendbare Preise
+
+1. **Nur die Variante.** Es zählen ausschliesslich Preise der Variante, nie Preise anderer Varianten des
+   Produkts.
+2. **Anwendbare Preislisten.** Eine Liste ist anwendbar, wenn sie ein Kundensegment trägt, die Partei des Belegs
+   Mitglied davon ist und die Liste keinen Kanal trägt. Alle anwendbaren Listen bilden gemeinsam Ebene 1.
+3. **Bedingungen am Preis.** Datum im Gültigkeitszeitraum, Währung und Einheit umrechenbar, Kundengruppe des
+   Preises erfüllt.
+4. **Kleinster Preis.** Innerhalb einer Ebene gilt der kleinste umgerechnete Preis.
+5. **Richtung der Einheit.** Für eine Preiseinheit `P` und eine Positionseinheit `E` ist der Preis je `E` gleich
+   dem Preis je `P` mal der Anzahl `P` je `E`:
+
+   | Gespeicherte Umrechnung | Preis je `E` | Gilt |
+   |---|---|---|
+   | keine nötig (`P = E`) | Preis | immer |
+   | `E → P` mit Faktor `f` | Preis × `f` | immer |
+   | `P → E` mit Faktor `f` (Kehrrichtung) | Preis / `f` | wenn die Ebene nach den beiden Zeilen darüber keinen anwendbaren Preis hat |
+
+### Gültige Preise
+
+1. **Abgelehnte Werte.** Negativer Betrag, Ende vor Beginn, Überschneidung mit einem Preis gleicher Variante,
+   Liste, Kundengruppe, Einheit und Währung.
+2. **Nur bei Änderung.** Geprüft wird beim Anlegen und Ändern eines Preises; ein unveränderter Bestandspreis
+   bleibt gültig.
+3. **Gleichzeitigkeit.** Der Schreibzugriff belegt zuerst die Zeile der Variante (ADR-0011,
+   Gleichzeitigkeit) und prüft dann. Preise desselben Admin-Formulars prüft das Formular gegeneinander.
+4. **Ein Ort.** REST und Django-Admin rufen dieselbe Prüfung in der App `products` auf.
 
 ---
 
 ## Preis- und Einheitenentitäten
 
-**`ProductPrice`** (workspace-scoped, bestehend) — zeitgebundener Preis mit FK auf `Product`.
+**`ProductPrice`** (workspace-scoped) — zeitgebundener Preis mit FK auf `ProductVariant`.
 
-**`customer_group_transform`** (workspace-scoped, bestehend) — Umrechnungsfaktoren für
-Parteigruppe, Einheit und Währung; referenziert `PartyGroup` (ADR-0001).
+**`customer_group_transform`** (workspace-scoped) — Umrechnungsfaktoren für Parteigruppen je Produkt;
+referenziert `PartyGroup` (ADR-0001).
 
-**`UnitOfMeasureConversion`** (workspace-scoped) — hält produktspezifische Umrechnungen
-(z. B. Verkaufseinheit Stück ↔ Lagereinheit Karton à 12) mit FK auf `Product` und `core.Unit`.
+**`UnitOfMeasureConversion`** (workspace-scoped) — Umrechnung je Produkt mit FK auf `Product` und `core.Unit`.
+Faktor `f` einer Zeile `A → B`: 1 `A` entspricht `f` `B`. Die Kehrrichtung ist `1/f` und wird als Division durch
+`f` gerechnet.
 
-**`PriceList`** (workspace-scoped) — gruppiert `ProductPrice`-Einträge nach Kanal oder
-Kundensegment explizit.
+**`PriceList`** (workspace-scoped) — gruppiert `ProductPrice`-Einträge nach Kanal oder Kundensegment.
+
+### Überführung der Preisfaktoren aus `core.UnitTransform`
+
+Eine Datenmigration überträgt die Zeilen in `UnitOfMeasureConversion`, danach entfällt `core.UnitTransform`
+samt REST-Ressource, Admin-Inline und API-Client. Ein Preisfaktor ist der Kehrwert des Mengenfaktors derselben
+Richtung; die Migration vertauscht darum die Einheiten und übernimmt die Zahl ohne Rechnung und Rundung:
+
+| `UnitTransform` | `UnitOfMeasureConversion` |
+|---|---|
+| `from_unit = P`, `to_unit = E`, Faktor `f` (Preis je `E` = Preis je `P` × `f`) | `from_unit = E`, `to_unit = P`, Faktor `f` |
+
+- Der Workspace ist der des Produkts.
+- Zeilen mit Faktor ≤ 0 oder gleicher Quell- und Zieleinheit entfallen.
+- Von mehreren Zeilen desselben Produkts und Einheitenpaars gilt die mit der kleinsten ID.
+- Die Migration listet ausgelassene Zeilen, abweichende Doppel und Faktoren, die nicht zu ihrer Gegenrichtung
+  passen. Beide Richtungen eines Paars bleiben gespeichert, damit jeder Preis gleich bleibt.
 
 ---
 
@@ -117,10 +158,14 @@ Next.js-Frontend (ADR-0002) bleibt die einzige Kommunikationsbrücke.
 **ADR-0002 (Admin-UI-Framework):** Preislisten und Einheitenkonversionen sind über DRF-Endpunkte
 exponiert; keine direkte Modell-Referenz im Frontend.
 
-**ADR-0003 (Produkt-Katalog-Backbone):** `ProductPrice` und `UnitOfMeasureConversion` tragen
-einen FK auf `Product`.
+**ADR-0003 (Produkt-Katalog-Backbone):** `UnitOfMeasureConversion` trägt einen FK auf `Product`.
+
+**ADR-0021 (Produkt-Variantengranularität):** `ProductPrice` trägt einen FK auf `ProductVariant`.
+
+**ADR-0027 (Preisberechnung beim Schreiben):** bestimmt Zeitpunkt und Rundung; die Preisauflösung kommt von hier.
 
 ## Changelog
+- 2027-01-01: Preis an der Variante, anwendbare Preislisten, Ablehnung ungültiger Preise, `UnitOfMeasureConversion` als einzige Einheitenumrechnung mit Überführung von `core.UnitTransform`.
 - 2026-05-03: Erstentscheidung. Herausgelöst aus dem vormaligen omnibus ADR-0003
   (Produkt-Katalog-Domänenmodell).
 - 2026-05-03: Drei-Ebenen-Preisvorrang ratifiziert (zuvor dokumentierte Annahme in REQ-0012).
@@ -131,22 +176,5 @@ einen FK auf `Product`.
 
 ## Amendment 2026-06-28 — `ProductPrice` FK → `ProductVariant` (ADR-0021)
 
-ADR-0021 fixiert, dass `ProductVariant` die verkaufbare SKU ist und den Preis trägt. Das
-vorliegende ADR beschreibt `ProductPrice` mit „FK auf `Product`"; diese Aussage ist per
-ADR-0021 superseded.
-
-**Korrekte Aussage:** `ProductPrice` trägt einen FK auf `ProductVariant` (nicht auf `Product`).
-Der Preis ist variantenspezifisch; verschiedene Varianten desselben Produkts (z. B.
-„Weissbrot 250 g" vs. „Weissbrot 500 g") tragen je eigene `ProductPrice`-Einträge. ADR-0021
-ist die autoritative Quelle für die Schlüsselung; das vorliegende Amendment dokumentiert die
-Auswirkung auf ADR-0005.
-
-Die Drei-Ebenen-Preisvorrang-Regel (explizite `PriceList` → workspace-weiter Standard →
-`customer_group_transform`-Faktor) bleibt unverändert; der Ankerpunkt der Auflösung ist
-`ProductVariant` statt `Product`.
-
-`UnitOfMeasureConversion` verbleibt mit FK auf `Product`, da Einheitenkonversionen in der
-Regel produktweit gelten (z. B. Stück ↔ Karton à 12 ist am Produkt definiert, nicht je
-Variante). Erfordert eine Variante eine abweichende Konversionsrate, trägt sie einen eigenen
-`UnitOfMeasureConversion`-Eintrag mit FK auf `ProductVariant`; diese Erweiterung erfordert
-kein weiteres ADR, da sie das bestehende Muster direkt anwendet.
+`ProductPrice` trägt einen FK auf `ProductVariant`; `UnitOfMeasureConversion` trägt einen FK auf `Product`. Die
+Regeln stehen unter „Drei-Ebenen-Preisvorrang“ und „Preis- und Einheitenentitäten“.

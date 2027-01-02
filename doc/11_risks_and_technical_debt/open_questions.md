@@ -657,3 +657,32 @@ Nachtrag 2026-07-04, sowie ADR-0021 §Ripple-Liste Wareneingang und Identifier-R
 - **Zuständig:** Product Owner entscheidet.
 
 **Status:** Geschlossen (2026-12-31) — Variante A. Siehe REQ-0056 AC-7.
+
+---
+
+## OQ-0042 — Zwei Umrechnungstabellen für Preis und Lager
+
+- **Raised:** 2027-01-01
+- **Context:** REQ-0011, REQ-0013, REQ-0021
+- **Frage:** Die Preisauflösung rechnet Einheiten mit `core.UnitTransform` um, das Lager mit
+  `UnitOfMeasureConversion`. Werden beide zu einer Tabelle zusammengeführt, und wann?
+- **Empfehlung:** Zusammenführen auf `UnitOfMeasureConversion` vor v2.0.0, zusammen mit der
+  Preisberechnung beim Schreiben, mit Überführung der 1.14-Faktoren.
+- **Blocks:** keine Anforderung; ohne Zusammenführung pflegt der Betreiber eine Umrechnung zweimal.
+- **Zuständig:** Product Owner entscheidet; `kxcrm-architect` passt ADR-0005 an.
+
+**Status:** Entschieden (2027-01-01) — Zusammenführen auf `UnitOfMeasureConversion` vor v2.0.0, zusammen mit der Preisberechnung beim Schreiben (ADR-0027).
+
+## OQ-0043 — Lagerbewegung in einer Einheit, die nicht aufgeht
+
+- **Raised:** 2027-01-01
+- **Context:** REQ-0021 AC-8
+- **Frage:** Ist die Basiseinheit grösser als die Buchungseinheit (Basis Karton à 12, Buchung Stück),
+  rundet `qty_base` auf vier Nachkommastellen, und zwölf Einzelbuchungen ergeben nicht genau einen
+  Karton. Genügt das, oder weist das System nicht aufgehende Mengen ab?
+- **Empfehlung:** Runden wie spezifiziert; die Anleitung empfiehlt als Basiseinheit die kleinste
+  gehandhabte Einheit.
+- **Blocks:** REQ-0021 AC-8
+- **Zuständig:** Product Owner entscheidet.
+
+**Status:** Geschlossen (2027-01-01) — Das System rundet. Die Anleitung empfiehlt die kleinste gehandhabte Einheit als Basiseinheit. Siehe REQ-0021 AC-8.

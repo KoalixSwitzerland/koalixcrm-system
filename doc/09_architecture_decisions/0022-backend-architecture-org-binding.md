@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-05
-- **Updated:** 2026-12-28 (ORG-BE-ADR-0013 and ORG-BE-ADR-0014 §8–§10 adopted, role vocabulary)
+- **Updated:** 2027-01-01 (rejected writes in `products` and `stock`)
 
 ## Context
 
@@ -52,6 +52,27 @@ bind to the following KoalixCRM concretes:
 | the integration branch (§7, §8) | `develop` (bound as the default branch; the repository setting is tracked in the §8 status row) |
 | the release branch (§8) | `main` — receives commits only through `release.yml` |
 | the Dependabot requirements directories (§8) | `/` (reads `setup.py`) and `/docker/requirements` (`django.txt`, `celery.txt`, `test.txt`); the `github-actions` ecosystem at `/` keeps the central-repo pin current |
+
+## Rejected writes in `products` and `stock`
+
+ORG-BE-ADR-0010 leaves the mapping of domain errors to status codes to the product. The REST write routes of the
+apps `products` and `stock` answer every faulty write with HTTP 400 in DRF field-error form (REQ-0061). The shared
+implementation lives in `koalixcrm/shared/` and is applied by their view sets and serializers:
+
+1. **Uniqueness before the write.** The model constraints are validated with the server-set workspace; the error
+   names the last client-settable field of the constraint.
+2. **Uniqueness raced.** An `IntegrityError` rolls the write back and the same validation runs again; it names the
+   field. The database message is not parsed, so SQLite and PostgreSQL answer alike. An `IntegrityError` that the
+   validation does not explain is not swallowed.
+3. **Unknown or read-only input.** An unknown field is refused; a read-only field is refused unless it carries the
+   stored value.
+4. **Unknown references.** The check of `koalixcrm/shared/workspace_guard.py` refuses them before serializers
+   resolve `{"id": ...}`.
+5. **Service errors.** A Django `ValidationError` of a posting or process service keeps its field keys at the top
+   level of the body.
+
+A refused deletion of a referenced record keeps 409 (REQ-0050), a write on a read-only resource answers 405.
+The rule does not apply to other apps; the price fields of documents are governed by ADR-0027 §16.
 
 ## Isolation & authorization layer status (org ADR-0008 / ADR-0013)
 

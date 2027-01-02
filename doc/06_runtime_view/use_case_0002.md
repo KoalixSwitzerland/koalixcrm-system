@@ -82,6 +82,10 @@ sequenceDiagram
 - Er legt eine neue `AttributeDefinition` mit `scope = WORKSPACE` und einem Datentyp an.
 - Das neue Attribut erscheint im Attributformular aller Produkte des Workspace, denen das zugehörige `AttributeSet` zugeordnet ist.
 
+## Alternativablauf D: Scope einer verwendeten Attributgruppe ändern
+- Ein Admin setzt eine globale `AttributeGroup`, die globale `AttributeDefinition`-Einträge verwenden, auf `WORKSPACE`.
+- Das Backend lehnt die Änderung mit einer Meldung am Feld `scope` ab ([REQ-0009](../01_introduction_and_goals/requirements/REQ-0009.md) AC-8).
+
 ## Nachbedingungen
 - Die eingegebenen Attributwerte sind in den getypten Wertetabellen persistiert.
 - Der `attribute_mirror`-JSONB-Block auf dem `Product`-Objekt enthält die aktuellen Werte.
@@ -98,6 +102,8 @@ sequenceDiagram
 - [ ] Felder mit Datentyp `bool` werden als Checkbox dargestellt.
 - [ ] Felder mit Datentyp `enum` werden als Auswahlliste mit den erlaubten Enum-Werten dargestellt.
 - [ ] Felder mit Datentyp `decimal` oder `measure` zeigen eine Einheitenauswahl neben dem Zahlenwert.
+- [ ] Felder mit Datentyp `reference` zeigen die Auswahl eines Datensatzes und nach dem Speichern den gewählten Datensatz.
+- [ ] Ein Admin speichert eine `AttributeDefinition` ohne den Datentyp `enum` mit leerer Enum-Werte-Liste.
 
 ### BAC-3: Fehlerdarstellung
 - [ ] Eine HTTP-400-Antwort wegen Validierungsfehler erzeugt eine inline Fehlermeldung am betreffenden Feld.

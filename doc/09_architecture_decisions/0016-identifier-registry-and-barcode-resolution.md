@@ -8,7 +8,7 @@ Accepted
 UC-0008 (Lagerbestand per Barcode lokalisieren), UC-0009 (Komponentenentnahme mit
 Bestandsbestätigung) und UC-0010 (Wareneingang mit Lieferschein und Lagerplatzvorschlag)
 erfordern, dass ein gescannter Barcode-Wert eindeutig gegen mehrere Identifier-Typen aufgelöst
-wird: `Product.gtin` (GS1 GTIN), `Location.external_ref` (ADR-0009), `SerialUnit.global_uid`
+wird: `ProductVariant.gtin` (GS1 GTIN), `Location.external_ref` (ADR-0009), `SerialUnit.global_uid`
 (ADR-0012) sowie `HandlingUnit.sscc` (ADR-0009). Ein Barcode-Wert kann gleichzeitig als GS1
 Application Identifier (AI)-kodierter Compound String oder als freier Text vorliegen. Kein
 bestehendes ADR (ADR-0009 bis ADR-0015) definiert eine kanonische Auflösungsreihenfolge oder
@@ -30,7 +30,7 @@ nach folgendem Schema auf:
 
 | GS1 AI       | Identifier-Typ | Zielobjekt                              |
 |--------------|----------------|-----------------------------------------|
-| `(01)`       | GTIN           | `Product` (über `Product.gtin`)         |
+| `(01)`       | GTIN           | `ProductVariant` (über `ProductVariant.gtin`) |
 | `(00)`       | SSCC           | `HandlingUnit` (über `HandlingUnit.sscc`) |
 | `(01)` + `(21)` | SGTIN       | `SerialUnit` (über `SerialUnit.global_uid`) |
 | `(8003)`     | GIAI           | `SerialUnit` (über `SerialUnit.global_uid`) |
@@ -44,15 +44,18 @@ Textabgleich (Stufe 2) wird nicht gestartet.
 Exact-Match-Suche in dieser Reihenfolge:
 1. `Location.external_ref`
 2. `SerialUnit.global_uid`
-3. `Product.sku`
+3. `ProductVariant.sku`
+4. `ProductVariant.gtin`
 
-Der erste Treffer gewinnt. Wird derselbe Code in mehr als einer Entität gefunden (Multi-Hit),
-antwortet der Endpunkt mit HTTP 409 und liefert die Liste der Kandidaten.
+Für Schritt 4 gilt ein Code aus 8, 12, 13 oder 14 Ziffern mit gültiger GS1-Prüfziffer als GTIN; er wird auf die
+14-stellige Speicherform (ADR-0021) links mit Nullen aufgefüllt. Die Treffer aller vier Schritte zählen
+zusammen. Eine Variante, die SKU und GTIN treffen, ist ein Treffer mit `matched_field` `sku`. Bei mehr als einem
+Datensatz antwortet der Endpunkt mit HTTP 409 und der Liste der Kandidaten.
 
 **Antwortformat:**
 
 ```
-{ "kind": "product" | "handling_unit" | "serial_unit" | "location",
+{ "kind": "product_variant" | "handling_unit" | "serial_unit" | "location",
   "id": "<uuid>",
   "matched_field": "<Feldname>" }
 ```
@@ -77,7 +80,7 @@ plattformweit.
 ## Alternatives Considered
 
 - **Eigenständige `IdentifierRegistry`-Entität als zentrale Lookup-Tabelle** — abgelehnt: eine
-  zusätzliche Tabelle erfordert Synchronisierung bei jeder Anlage und Änderung von `Product`,
+  zusätzliche Tabelle erfordert Synchronisierung bei jeder Anlage und Änderung von `ProductVariant`,
   `SerialUnit`, `Location` und `HandlingUnit`; konsistenter Betrieb ist schwerer sicherzustellen
   als direkte Feldabfragen; kein struktureller Gewinn gegenüber direkten Index-Lookups.
 - **Paralleler Abgleich aller Identifier-Typen ohne Reihenfolge** — abgelehnt: ohne feste
@@ -128,7 +131,7 @@ Request-Body:
 Erfolgsantwort (HTTP 200):
 ```json
 {
-  "kind": "product" | "handling_unit" | "serial_unit" | "location",
+  "kind": "product_variant" | "handling_unit" | "serial_unit" | "location",
   "id": "<uuid>",
   "matched_field": "<Feldname>"
 }
@@ -148,7 +151,7 @@ Fehlerantworten:
 | `SerialUnit.global_uid`     | workspace        | Einheiten sind mandantenspezifische Anlagendaten (ADR-0012)                            |
 | `HandlingUnit.sscc`         | workspace        | SSCC-Vergabe ist mandantenspezifisch (ADR-0009)                                        |
 | `Location.external_ref`     | workspace        | Lagerstruktur ist mandantenspezifisch (ADR-0009)                                       |
-| `Product.sku` (Freitext)    | workspace        | SKUs sind im `Product`-Workspace-Scope geführt (ADR-0003)                              |
+| `ProductVariant.sku` (Freitext) | workspace    | SKUs sind je Workspace eindeutig (ADR-0021)                                            |
 
 ---
 
@@ -169,7 +172,7 @@ Kommunikationsbrücke zum Frontend.
 |------------------|-------------------------------------------------------------------------------------------|
 | GS1 Application Identifiers | Primärauflösungsschema: AI (01) GTIN, AI (00) SSCC, AI (21) SGTIN, AI (8003) GIAI, AI (414) GLN |
 | GS1 SSCC         | `HandlingUnit.sscc` (ADR-0009); AI (00)-Auflösung                                        |
-| GS1 GTIN         | `Product.gtin` (ADR-0003); AI (01)-Auflösung                                             |
+| GS1 GTIN         | `ProductVariant.gtin` (ADR-0021); AI (01)- und Freitext-Auflösung                        |
 | ISO/IEC 15459    | `SerialUnit.global_uid` (ADR-0012); AI (21) SGTIN und AI (8003) GIAI-Auflösung           |
 | GS1 GLN          | `Location.external_ref` (ADR-0009); AI (414)-Auflösung                                   |
 
@@ -177,8 +180,7 @@ Kommunikationsbrücke zum Frontend.
 
 ## Abhängigkeiten zu bestehenden ADRs
 
-**ADR-0003 (Produkt-Katalog-Backbone):** `Product.gtin` und `Product.sku` sind die Zielfelder
-für GTIN- und SKU-basierte Auflösung.
+**ADR-0003 (Produkt-Katalog-Backbone):** definiert das Katalogobjekt hinter der Variante.
 
 **ADR-0009 (Lager-Domänen-Backbone):** `Location.external_ref` und `HandlingUnit.sscc` sind
 Zielfelder für GLN/SSCC-Auflösung. Der `LAYER`-Enum-Wert (ADR-0009, Amendment 2026-05-04)
@@ -190,11 +192,11 @@ ist das Zielfeld für SGTIN- und GIAI-Auflösung.
 **ADR-0013 (Miet- und Kundengeführter Bestand):** Workspace-scoped Auflösung ist konsistent
 mit dem mandantenspezifischen Scoping aus ADR-0001/0013.
 
-**ADR-0021 (Produkt-Variantengranularität):** AI `(01)` GTIN und Freitext-Stufe-2-Regel 3
-lösen gegen `ProductVariant.gtin`/`ProductVariant.sku` auf (Nachtrag 2026-07-04); vollzieht die
-ADR-0021-Ripple-Liste für die Identifier-Registry nach.
+**ADR-0021 (Produkt-Variantengranularität):** AI `(01)` und die Freitextschritte 3 und 4 lösen gegen
+`ProductVariant` auf; die Speicherform der GTIN ist dort festgelegt.
 
 ## Changelog
+- 2027-01-01: GTIN als vierter Freitextschritt in 14-stelliger Speicherform; 409 bei mehr als einem getroffenen Datensatz; Haupttext auf `ProductVariant`.
 - 2026-05-04: Erstentscheidung. OQ-0016 geschlossen. UC-0008, UC-0009, UC-0010 als auslösende Use Cases.
 - 2026-07-04: Nachtrag — OQ-0022 geschlossen: AI `(01)` GTIN löst gegen `ProductVariant.gtin`
   auf (statt `Product.gtin`); Freitext-Stufe-2-Regel 3 löst gegen `ProductVariant.sku` auf
@@ -207,39 +209,6 @@ ADR-0021-Ripple-Liste für die Identifier-Registry nach.
 
 ## Nachtrag (2026-07-04): GTIN- und SKU-Auflösung → `ProductVariant` (ADR-0021, OQ-0022)
 
-ADR-0021 platziert `gtin` und `sku` auf `ProductVariant`-Ebene ("GTIN ist die handelsseitige
-Einheiten-ID; verschiedene Verpackungsgrößen tragen je eigene GTINs"; „Lagerhaltungsnummer ist
-variantenspezifisch"). Die ursprüngliche Fassung dieses ADR löst AI `(01)` GTIN gegen
-`Product.gtin` und die Freitext-Stufe-2-Regel 3 gegen `Product.sku` auf; keine der beiden
-ADR-0021-Ripple-Listen nannte ADR-0016. UC-0009 (Änderungsprotokoll 2026-07-04, BAC-1) setzt
-in seinem Auflösungsschritt bereits `ProductVariant.gtin` voraus und widerspricht damit dem
-bisherigen ADR-0016-Wortlaut.
-
-**Änderung — Stufe 1 (GS1 AI-Parsing):** AI `(01)` GTIN löst gegen `ProductVariant.gtin`
-statt gegen `Product.gtin` auf. Die Zeile `(01) + (21)` SGTIN → `SerialUnit` (über
-`SerialUnit.global_uid`) bleibt unverändert; `SerialUnit` ist bereits über ADR-0012 (Amendment
-2026-07-04) auf `ProductVariant` geschlüsselt.
-
-**Änderung — Stufe 2 (Freitext), Regel 3:** Der dritte Freitext-Abgleichsschritt löst gegen
-`ProductVariant.sku` statt gegen `Product.sku` auf. Die Regeln 1 (`Location.external_ref`) und
-2 (`SerialUnit.global_uid`) bleiben unverändert.
-
-**Sweep der übrigen Auflösungsregeln gegen die ADR-0021-Schlüsselungstabelle:** Die verbleibenden
-Zeilen von Stufe 1 — AI `(00)` SSCC → `HandlingUnit.sscc` (ADR-0009) und AI `(414)` GLN →
-`Location.external_ref` (ADR-0009) — referenzieren keine `Product`- oder
-`ProductVariant`-Felder und bleiben unverändert. AI `(8003)` GIAI → `SerialUnit.global_uid`
-bleibt aus demselben Grund wie SGTIN unverändert (transitiv bereits variantengekeyt über
-ADR-0012). Kein weiteres in ADR-0016 referenziertes Feld verweist auf `Product`-Ebene; die
-Schlüsselungstabelle in ADR-0021 platziert nur `gtin`, `sku` und `mpn` auf `ProductVariant` —
-`mpn` wird von ADR-0016 nicht referenziert und erfordert keine Änderung.
-
-**Antwortformat:** Der Erfolgsantwort-`kind`-Wert für einen GTIN- oder SKU-Treffer wechselt
-von `"product"` auf `"product_variant"`; `id` referenziert die getroffene `ProductVariant`,
-nicht mehr das übergeordnete `Product`. Die übrigen `kind`-Werte (`handling_unit`,
-`serial_unit`, `location`) bleiben unverändert.
-
-**Workspace-Scoping:** AI `(01)` GTIN und die Freitext-SKU-Auflösung (Regel 3) treffen
-ausschließlich `ProductVariant`-Datensätze des Workspaces der Anfrage. Eine GTIN, die
-ausschließlich in einem anderen Workspace geführt ist, ergibt HTTP 404.
-
-Damit ist OQ-0022 geschlossen; siehe ADR-0021 §Ripple-Liste.
+GTIN und SKU lösen ausschliesslich gegen `ProductVariant` im Workspace der Anfrage auf; `kind` ist
+`product_variant` und `id` die getroffene Variante. Die Regeln stehen unter „Decision“. Eine GTIN, die
+ausschliesslich ein anderer Workspace führt, ergibt HTTP 404.

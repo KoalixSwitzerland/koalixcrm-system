@@ -87,13 +87,13 @@ sequenceDiagram
 ## Alternativablauf A: Scan stimmt nicht mit Lieferscheinposition überein
 
 - Das Backend löst den gescannten Barcode auf eine `ProductVariant` auf, die in keiner offenen `GoodsReceiptPosition` des aktuellen `GoodsReceipt` auftaucht.
-- Das Backend antwortet mit HTTP 422 und nennt die aufgelöste `ProductVariant` sowie die Varianten der offenen Positionen.
+- Das Backend antwortet mit HTTP 400 und nennt die aufgelöste `ProductVariant` sowie die Varianten der offenen Positionen.
 - Das Frontend zeigt den Konflikt; der Benutzer kann eine andere Position manuell auswählen oder den Scan wiederholen.
 
 ## Alternativablauf B: Produktvariante nicht im Katalog
 
 - Das Backend findet für die im Lieferschein-Payload angegebene `product_variant_id` keinen passenden `ProductVariant`-Eintrag im aktiven Workspace ([ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md)).
-- Das Backend antwortet auf die initiale `POST /api/stock/goods-receipts/`-Anfrage mit HTTP 422 und benennt die fehlende `product_variant_id`.
+- Das Backend antwortet auf die initiale `POST /api/stock/goods-receipts/`-Anfrage mit HTTP 400 und benennt die fehlende `product_variant_id`.
 - Das Backend legt kein `GoodsReceipt`-Aggregat an; der Benutzer muss den fehlenden Katalogeintrag zuerst anlegen.
 
 ## Alternativablauf C: Vorgeschlagener Lagerplatz vom Benutzer abgelehnt
@@ -144,7 +144,7 @@ sequenceDiagram
 ### BAC-3: Scan-Auflösung pro Position
 
 - [ ] Das Backend löst den gescannten GTIN-Barcode gegen `ProductVariant.gtin` auf und ordnet den Treffer der passenden offenen `GoodsReceiptPosition` zu ([ADR-0021](../09_architecture_decisions/0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md): „`gtin` | `ProductVariant` | GTIN ist die handelsseitige Einheiten-ID").
-- [ ] Das Backend antwortet mit HTTP 422 und einer Fehlerbeschreibung, wenn der Scan keine `ProductVariant` einer offenen Position trifft.
+- [ ] Das Backend antwortet mit HTTP 400 und einer Fehlerbeschreibung, wenn der Scan keine `ProductVariant` einer offenen Position trifft.
 
 ### BAC-4: Lagerplatzvorschlag-Regel
 

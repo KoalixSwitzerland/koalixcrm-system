@@ -109,7 +109,7 @@ sequenceDiagram
 4. **Position gehört zu einem Beleg.** `commercial_document` einer Position ist beim Ändern unveränderlich. Beleg
    und Position liegen im selben Workspace; sonst antwortet die API mit 400.
 5. **Ableiten übernimmt Preise.** Ein aus einem Beleg erzeugter Folgebeleg übernimmt die Preisfelder von Beleg
-   und Positionen unverändert; das Ableiten rechnet nicht.
+   und Positionen sowie die Variante jeder Position unverändert; das Ableiten rechnet nicht.
 
    | Wert der Position | Verhalten im Folgebeleg |
    |---|---|
@@ -150,7 +150,7 @@ sequenceDiagram
     | Objekt | Preisgrundlage |
     |---|---|
     | Beleg | `party`, `currency`, `discount` |
-    | Position | Anlegen, Löschen, `product_type`, `quantity`, `unit`, `discount`, `overwrite_product_price`, `position_price_per_unit`, `position_tax_rate` |
+    | Position | Anlegen, Löschen, `product_type`, `variant`, `quantity`, `unit`, `discount`, `overwrite_product_price`, `position_price_per_unit`, `position_tax_rate` |
 
     Alle anderen Felder, darunter der Status, bleiben änderbar.
 
@@ -214,11 +214,10 @@ sequenceDiagram
 
 ### G. Voraussetzung
 
-22. **Preis je Variante.** Die Umsetzung dieses ADR setzt voraus, dass eine Position optional eine
-    Produktvariante trägt und die Preisauflösung `resolve_price` den Preis dieser Variante unter Beachtung der
-    Preisliste liefert ([ADR-0005](0005-pricing-units-of-measure.md),
-    [ADR-0021](0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md)). Die Variante
-    gehört zur Preisgrundlage (§10).
+22. **Preis je Variante.** Jede Position mit Produkt trägt eine Variante dieses Produkts (REQ-0060,
+    [ADR-0021](0021-produkt-variantengranularitaet-topologie-schluesselung-attributkaskade.md)). Die
+    Preisauflösung `resolve_price` liefert den Preis dieser Variante unter Beachtung der anwendbaren Preislisten
+    ([ADR-0005](0005-pricing-units-of-measure.md)). Die Variante gehört zur Preisgrundlage (§10).
 
 ## Why
 

@@ -246,7 +246,7 @@ gegen vorzeitiges Löschen.
 
 **ADR-0012 (Lebenszeit, Charge, Los und Seriennummer):** `SerialUnit` ist das Datenobjekt,
 dessen Lebenszyklus-Historie dieses ADR definiert. ADR-0012 definiert: „Für
-`Product.tracking_mode = SERIAL` wird eine `SerialUnit`-Entität eingeführt, die eine
+`ProductVariant.tracking_mode = SERIAL` wird eine `SerialUnit`-Entität eingeführt, die eine
 eindeutige Seriennummer, einen ISO/IEC-15459-kompatiblen eindeutigen Identifikator,
 Produktionsdatum, Garantieablauf und aktuellen Betriebszustand trägt." Die Soft-Delete-Strategie
 und Aufbewahrungsuntergrenze aus ADR-0012 ermöglichen die jahrzehntlange Traceability.
@@ -292,6 +292,7 @@ für diese Projektion. Kein neues Datenbankschema ist erforderlich; der bestehen
 Lizenzbeschränkung: Keine neuen Closed-Source-Bausteine.
 
 ## Changelog
+- 2027-01-01: Zitat aus ADR-0012 nennt `ProductVariant.tracking_mode`.
 - 2026-05-03: Erstentscheidung.
 - 2026-05-04: OQ-0014 geschlossen: vierter Lebenszyklus-Abfragepfad „Halter-Zeitleiste" (`who_held_it_when(serial_unit) -> list[(holder_party, from, to)]`) als Projektion über `StockMovement.disposition ∈ {in_possession, returned}` definiert; dedizierter API-Endpunkt `GET /api/serial-units/{id}/holder-timeline/` festgelegt. Siehe Amendment 2026-05-04.
 - 2026-05-04: UC-0008/0009/0010: fünfter Lebenszyklus-Abfragepfad „Standort-Zeitleiste" (`where_was_it_when(serial_unit) -> list[(location, from, to)]`) als Projektion über `StockMovement.destination_location`-Wechsel definiert; dedizierter API-Endpunkt `GET /api/serial-units/{id}/location-timeline/` festgelegt. Siehe Amendment 2026-05-04 (UC-0008/0009/0010).
